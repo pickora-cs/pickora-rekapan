@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel='stylesheet' href='https://fonts.googleapis.com/css2?family=Quicksand:wght@500;600;700&family=Fredoka:wght@500;600&display=swap'>
 <title>PICKORA Rekap Penjualan</title>
-<meta name="claude:search" content="Aplikasi rekap penjualan untuk penjual akun digital: impor order via CSV, pantau batas upload testimoni 24 jam, hitung garansi habis dan ingatkan repeat order via WhatsApp, catat pengeluaran, cek stok, cross check komplain, dan analisa laba. Bisa mencocokkan testimoni dari toko Pickora lewat nomor HP. Tema pink lucu. Data tersimpan di browser.">
+<meta name="claude:search" content="Aplikasi rekap penjualan untuk penjual akun digital: impor order via CSV, pantau batas upload testimoni 24 jam, hitung garansi habis dan ingatkan repeat order via WhatsApp, catat pengeluaran, cek stok, cross check komplain, dan analisa laba. Bisa mencocokkan testimoni dari toko Pickora lewat nomor HP. Tema pink lucu. Data tersimpan di cloud (Firebase) dan bisa dibuka dari perangkat mana saja setelah login admin.">
 <style>
 :root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--pk:#ff63c3;--pk2:#ff96d5;--yl:#ffdc55;--or:#fdb750;--pg:linear-gradient(160deg,#d6f3fb 0%,#ffe4f4 50%,#dff5fd 100%);--bg:#fff4fa;--sf:#fff;--tx:#4a2a3a;--mu:#8f6a7c;--bd:#ffc9e8;--ac:#d6249b;--ac2:#ffe6f4;--onac:#4a0d33;--ok:#1b7f4b;--wn:#a86a00;--er:#b3321f;color-scheme:light}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--pg:linear-gradient(160deg,#2a1230,#26141d 50%,#142030);--bg:#26141d;--sf:#32202a;--tx:#f8e8ef;--mu:#c3a0b1;--bd:#5a3350;--ac:#ff8fd0;--ac2:#4a2536;--onac:#3a0f22;--ok:#5fd08e;--wn:#e8b04a;--er:#ff8a75;color-scheme:dark}}
@@ -93,7 +93,13 @@ const normP=p=>{p=String(p||'').replace(/\D/g,'');return p.startsWith('0')?'62'+
 const tot=o=>o.qty*o.harga;
 const fmtD=s=>s?new Date(s).toLocaleDateString('id-ID',{day:'2-digit',month:'short',year:'numeric'}):'-';
 const fmtDT=t=>t?new Date(t).toLocaleString('id-ID',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'-';
-function warr(o){const end=new Date(o.tgl+'T23:59:59');end.setDate(end.getDate()+Number(o.garansi||0));const left=Math.ceil((end-Date.now())/864e5);return{end,left,exp:left<=0}}
+function warr(o){const g=Number(o.garansi||0),short=!!(o.drop&&g>0&&g<=7);let end;
+  if(short){end=new Date(o.drop);end.setDate(end.getDate()+g)}else{end=new Date(o.tgl+'T23:59:59');end.setDate(end.getDate()+g)}
+  const ms=end-Date.now();return{end,ms,left:Math.ceil(ms/864e5),exp:ms<=0,short}}
+const fmtEnd=w=>w.short?fmtDT(w.end):fmtD(w.end);
+function leftTxt(w){const a=Math.abs(w.ms),h=Math.floor(a/36e5),m=Math.floor(a%36e5/6e4);
+  if(w.exp)return a<864e5?'Habis '+h+'j '+m+'m lalu':'Expired '+Math.floor(a/864e5)+' hari lalu';
+  return w.ms<864e5?'Sisa '+h+'j '+m+'m':w.left+' hari lagi'}
 const noG=o=>o.tipe==='non';
 const pname=o=>o.produk+(o.variasi?' '+o.variasi:'');
 function testi(o){
@@ -111,12 +117,13 @@ function claim(o){const w=warr(o),t=testi(o);
   return{ok:false,r:'Tidak layak: testimoni '+t.t.toLowerCase()};}
 function waLink(o,msg){return 'https://wa.me/'+normP(o.hp)+'?text='+encodeURIComponent(msg)}
 function remMsg(o){const w=warr(o),nf=/netflix/i.test(o.produk),n=pname(o);
-  const st=w.exp?'sudah berakhir pada '+fmtD(w.end)+' 🙏':(w.left<=1?'akan berakhir besok ('+fmtD(w.end)+') ⏰':'akan berakhir '+w.left+' hari lagi ('+fmtD(w.end)+') ⏰');
-  const opt=nf?'Buat kakak yang mau lanjut, bisa perpanjang di *akun yang sama* lho! Profil, daftar tontonan, dan rekomendasi kakak tetap aman, jadi nggak perlu mulai dari awal lagi 🥰'
-    :'Buat kakak yang mau lanjut, perpanjangannya lewat *akun baru* ya kak, karena akun '+o.produk+' nggak bisa diperpanjang di akun yang sama. Tenang, kami bantu siapkan sampai beres supaya kakak tetap nyaman 🥰';
-  return 'Halo kak, selamat datang kembali di Pickora! 👋✨\n\nCuma mau ngingetin dengan ramah, akun '+n+' kakak '+st+'\n\n'+opt+'\n\n'+(w.exp?'Kalau kakak berminat, tinggal balas chat ini ya, langsung kami bantu proses 💕':'Kalau perpanjang sebelum masa aktif habis, prosesnya lebih cepat dan nggak ada jeda pemakaian 💕 Tinggal balas chat ini aja ya kak!')+'\n\nTerima kasih sudah jadi pelanggan setia Pickora 🌸'}
+  const tm=w.end.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}).replace(':','.'),same=w.end.toDateString()===new Date().toDateString();
+  const st=w.exp?'sudah berakhir ('+fmtEnd(w)+') 🙏':(w.short&&w.ms<864e5?'berakhir '+(same?'hari ini':'besok')+' pukul '+tm+' ⏰':'berakhir '+(w.left<=1?'besok':w.left+' hari lagi')+' ('+fmtD(w.end)+') ⏰');
+  const opt=nf?'Bisa diperpanjang di *akun yang sama* kok, profil dan riwayat tontonan tetap aman 🍿'
+    :'Perpanjangannya lewat *akun baru* ya, karena '+o.produk+' tidak bisa diperpanjang di akun yang sama. Kami bantu siapkan sampai beres 🥰';
+  return 'Halo kak! 👋 Akun '+n+' kakak '+st+'\n\n'+opt+'\n\n'+(w.exp?'Mau lanjut? Balas chat ini ya, langsung kami proses 💕':'Mau lanjut tanpa jeda? Balas chat ini ya, langsung kami proses 💕')}
 function testiMsg(o){const t=testi(o);
-  return 'Halo kak, terima kasih banyak sudah order '+pname(o)+' di Pickora ya! 🥰✨\n\nKami mau ngingetin dengan ramah, jangan lupa upload testimoni di web order maksimal 24 jam setelah akun dikirim ya kak ⏰'+(t.k==='wait'?' ('+t.t.toLowerCase()+' lagi nih)':'')+'\n\nTestimoni ini penting banget lho 🛡️ karena jadi *bukti yang kami butuhkan untuk klaim garansi* kalau nanti ada kendala di akun kakak. Tanpa testimoni, garansi belum bisa kami proses ya kak 🙏\n\nKalau sudah upload, kabari kami di chat ini ya! Makasih kak 💕🌸'}
+  return 'Halo kak! 👋 Makasih sudah order '+pname(o)+' di Pickora 🥰\n\nJangan lupa upload testimoni di web order maksimal 24 jam setelah akun dikirim ya'+(t.k==='wait'?' (sisa '+t.t.replace('Sisa ','')+' ⏰)':'')+'. Testimoni ini jadi bukti klaim garansi, jadi tanpa testimoni garansi belum bisa kami proses 🙏\n\nKalau sudah upload, kabari kami ya 💕'}
 
 const tabs=[['dash','Dashboard'],['orders','Order'],['garansi','Garansi & Repeat'],['stok','Stok'],['keluar','Pengeluaran'],['komplain','Komplain'],['sync','Impor manual']];
 function nav(){$('#nav').innerHTML=tabs.map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="go('${k}')">${l}</button>`).join('')}
@@ -129,9 +136,9 @@ function parseCSV(txt){
   const split=l=>{const r=[];let c='',q=false;for(const ch of l){if(ch==='"')q=!q;else if(ch===sep&&!q){r.push(c);c=''}else c+=ch}r.push(c);return r.map(x=>x.trim())};
   const h=split(lines[0]).map(x=>x.toLowerCase());
   const f=(...n)=>h.findIndex(x=>n.some(y=>x.includes(y)));
-  const ix={tgl:f('tanggal','tgl'),p:f('produk'),v:f('variasi','varian'),vt:f('tipe akun','tipe','user'),du:f('durasi'),j:f('jenis'),q:f('jumlah','qty'),h:f('harga'),hp:f('hp','telp','phone'),g:f('garansi'),d:f('drop')};
+  const ix={tgl:f('tanggal','tgl'),p:h.indexOf('produk')>=0?h.indexOf('produk'):f('produk'),v:f('variasi'),vt:f('tipe akun','varian','tipe','user'),du:f('durasi','sub produk','sub'),k:f('kategori'),j:f('jenis'),q:f('jumlah','qty'),h:f('harga'),hp:f('hp','telp','phone'),g:f('garansi'),d:f('drop')};
   return lines.slice(1).map(l=>{const c=split(l),g=k=>ix[k]>=0?(c[ix[k]]||''):'',vtT=g('vt'),isJ=/non|tanpa|garansi/i.test(vtT);
-    return mkOrd({tgl:(c[ix.tgl]||today()).slice(0,10),produk:c[ix.p]||'',variasi:g('v'),vt:isJ?'':vtT,durT:g('du'),jenisT:g('j')+' '+(isJ?vtT:''),qty:+c[ix.q]||1,harga:+String(c[ix.h]||0).replace(/\D/g,''),hp:c[ix.hp]||'',garansi:g('g')===''?null:+g('g'),drop:ix.d>=0&&c[ix.d]?c[ix.d].replace(' ','T'):''})}).filter(o=>o.produk);
+    return mkOrd({tgl:(c[ix.tgl]||today()).slice(0,10),produk:c[ix.p]||'',kat:g('k'),variasi:g('v'),vt:isJ?'':vtT,durT:g('du'),jenisT:g('j')+' '+(isJ?vtT:''),qty:+c[ix.q]||1,harga:+String(c[ix.h]||0).replace(/\D/g,''),hp:c[ix.hp]||'',garansi:g('g')===''?null:+g('g'),drop:ix.d>=0&&c[ix.d]?c[ix.d].replace(' ','T'):''})}).filter(o=>o.produk);
 }
 function orders(){
   const rows=[...D.orders].sort((a,b)=>b.tgl.localeCompare(a.tgl));
@@ -139,9 +146,10 @@ function orders(){
   <form onsubmit="addOrder(event)">
   <datalist id="dlop">${[...new Set(D.orders.map(o=>o.produk))].map(x=>`<option value="${esc(x)}">`).join('')}</datalist><datalist id="dlov">${[...new Set(['1U','2U',...D.orders.map(o=>vk(o))].filter(Boolean))].map(x=>`<option value="${esc(x)}">`).join('')}</datalist><datalist id="dld">${[...new Set(['1 hari','7 hari','1 bulan',...D.orders.map(o=>vinfo(o).dur)].filter(Boolean))].map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
   <label>Tanggal beli<input type="date" name="tgl" value="${today()}" required></label>
+  <label>Kategori<select name="kat" onchange="this.dataset.m=1;katForm(this.form)"><option value="akun">Akun premium (ada masa aktif)</option><option value="layanan">Topup game / Joki (tanpa masa aktif)</option></select></label>
   <label>Produk<input name="produk" list="dlop" required onchange="sugForm(this.form)"></label>
-  <label>Tipe akun<input name="vt" list="dlov" placeholder="mis. 1U, 2U" onchange="sugForm(this.form)"></label>
-  <label>Durasi<input name="dur" list="dld" placeholder="mis. 1 hari, 7 hari, 1 bulan" onchange="sugForm(this.form)"></label>
+  <label><span class="lt">Tipe akun</span><input name="vt" list="dlov" placeholder="mis. 1U, 2U" onchange="sugForm(this.form)"></label>
+  <label><span class="lt">Durasi</span><input name="dur" list="dld" placeholder="mis. 1 hari, 7 hari, 1 bulan" onchange="sugForm(this.form)"></label>
   <label>Jenis order<select name="tipe" onchange="this.dataset.m=1"><option value="garansi">Garansi</option><option value="non">Non garansi</option></select></label>
   <label>Jumlah<input type="number" name="qty" min="1" value="1" required></label>
   <label>Harga satuan (Rp)<input type="number" name="harga" min="0" required oninput="this.dataset.m=1"><small id="hsug" class="mu"></small></label>
@@ -150,24 +158,31 @@ function orders(){
   <label>Jam akun di-drop<input type="datetime-local" name="drop"></label>
   <button class="b">Simpan order</button></form></div>
   <div class="card"><h2>Upload file order (CSV)</h2>
-  <p class="mu" style="margin:0 0 8px">Baris pertama berisi judul kolom: <code>tanggal, produk, tipe, durasi, jumlah, harga, hp, garansi, drop, jenis</code>. Kolom tipe (1U/2U), durasi (1 hari, 7 hari, 1 bulan), drop, dan jenis boleh kosong. Jenis diisi <code>garansi</code> atau <code>non garansi</code>; kosong dianggap garansi, kecuali durasi 1 hari. Garansi kosong otomatis mengikuti durasi. Dari Excel, simpan sebagai CSV dulu.</p>
+  <p class="mu" style="margin:0 0 8px">Baris pertama berisi judul kolom: <code>tanggal, produk, tipe, durasi, jumlah, harga, hp, garansi, drop, jenis, kategori</code>. Untuk topup/joki, isi <code>tipe</code> dengan varian produk dan <code>durasi</code> (atau <code>sub produk</code>) dengan sub produk, kategori diisi <code>topup</code>/<code>joki</code> (terdeteksi otomatis dari nama produk kalau kosong). Kolom tipe, durasi, drop, jenis, dan kategori boleh kosong. Jenis diisi <code>garansi</code> atau <code>non garansi</code>; kosong dianggap garansi, kecuali durasi 1 hari. Garansi kosong otomatis mengikuti durasi. Dari Excel, simpan sebagai CSV dulu.</p>
   <input type="file" accept=".csv,.txt" onchange="upCSV(this)"></div>
-  <div class="card"><h2>Tempel order dari WhatsApp</h2><p class="mu" style="margin:0 0 8px">Copas satu atau banyak order sekaligus. Format yang dibaca: <code>Produk: ...</code>, <code>Tipe: 1U</code>, <code>Durasi: 7 hari</code>, <code>Jenis: Garansi / Non garansi</code>, <code>Jumlah: ...</code>, <code>Harga: ...</code>, <code>No HP: ...</code>, <code>Tanggal: ...</code>, <code>Garansi: 30 hari</code>, <code>Drop: 14.30</code>. Semua kolom sama seperti form manual. Kalau Garansi tidak ditulis, otomatis mengikuti Durasi (30 hari kalau durasi kosong). Kalau Jenis tidak ditulis, dianggap Garansi, kecuali durasi 1 hari (otomatis Non garansi). Pisahkan order dengan baris kosong.</p><textarea id="wa" rows="7" placeholder="Produk: Netflix&#10;Tipe: 1U&#10;Durasi: 7 hari&#10;Jenis: Garansi&#10;Jumlah: 1&#10;Harga: 35.000&#10;No HP: 0812xxxx&#10;Tanggal: 9/12/2026&#10;Garansi: 30 hari&#10;Drop: 14.30"></textarea><div style="margin-top:8px"><button class="b" onclick="showPV()">Baca teks</button></div><div id="pv"></div></div>
+  <div class="card"><h2>Tempel order dari WhatsApp</h2><p class="mu" style="margin:0 0 8px">Copas satu atau banyak order sekaligus. Format yang dibaca: <code>Produk: ...</code>, <code>Tipe: 1U</code>, <code>Durasi: 7 hari</code> (topup/joki: <code>Varian: ...</code>, <code>Sub produk: ...</code>, <code>Kategori: Topup</code>), <code>Jenis: Garansi / Non garansi</code>, <code>Jumlah: ...</code>, <code>Harga: ...</code>, <code>No HP: ...</code>, <code>Tanggal: ...</code>, <code>Garansi: 30 hari</code>, <code>Drop: 14.30</code>. Semua kolom sama seperti form manual. Kalau Garansi tidak ditulis, otomatis mengikuti Durasi (30 hari kalau durasi kosong). Kalau Jenis tidak ditulis, dianggap Garansi, kecuali durasi 1 hari (otomatis Non garansi). Pisahkan order dengan baris kosong.</p><textarea id="wa" rows="7" placeholder="Produk: Netflix&#10;Tipe: 1U&#10;Durasi: 7 hari&#10;Jenis: Garansi&#10;Jumlah: 1&#10;Harga: 35.000&#10;No HP: 0812xxxx&#10;Tanggal: 9/12/2026&#10;Garansi: 30 hari&#10;Drop: 14.30"></textarea><div style="margin-top:8px"><button class="b" onclick="showPV()">Baca teks</button></div><div id="pv"></div></div>
   <div class="card"><h2>Daftar order (${rows.length})</h2><div class="sc"><table><tr><th>Tanggal</th><th>Produk</th><th>Variasi</th><th>Qty</th><th>Total</th><th>HP</th><th>Garansi</th><th>Testimoni</th><th></th></tr>
   ${rows.map(o=>{const w=warr(o),t=testi(o);return`<tr><td>${fmtD(o.tgl)}</td><td>${esc(o.produk)}</td><td>${esc(o.variasi)||'-'}</td><td>${o.qty}</td><td>${rp(tot(o))}</td><td>${esc(o.hp)}</td>
-  <td>${noG(o)?'<span class="tag wn">Non garansi</span><br>':''}<span class="tag ${w.exp?'er':w.left<=3?'wn':'ok'}">${noG(o)?'Aktif: ':''}${w.exp?'Habis':w.left+' hari lagi'}</span></td>
+  <td>${isSvc(o)?'-':''}${noG(o)&&!isSvc(o)?'<span class="tag wn">Non garansi</span><br>':''}<span ${isSvc(o)?'style="display:none" ':''}class="tag ${w.exp?'er':w.left<=3?'wn':'ok'}">${noG(o)?'Aktif: ':''}${w.exp?'Habis':w.left+' hari lagi'}</span></td>
   <td><span class="tag ${t.c}">${t.t}</span><br>${!o.done&&!noG(o)?`<button class="s" onclick="mark('${o.id}')">Tandai sudah upload</button>`:''}${!o.drop&&!noG(o)?` <button class="s" onclick="setDrop('${o.id}')">Drop sekarang</button>`:''}</td>
   <td><button class="d" onclick="delO('${o.id}')">Hapus</button></td></tr>`}).join('')||'<tr><td colspan="9" class="mu">Belum ada order. Isi form di atas atau upload CSV.</td></tr>'}</table></div></div>`;
 }
-function sugForm(f){const n=f.produk.value.trim(),vt=normT(f.vt.value),dd=parseDurD(f.dur.value);
-  if(dd){if(!f.garansi.dataset.m)f.garansi.value=dd;if(!f.tipe.dataset.m)f.tipe.value=dd<=1?'non':'garansi'}
+function katForm(f){const L=f.kat.value==='layanan',lt=x=>x.parentNode.querySelector('.lt');
+  lt(f.vt).textContent=L?'Varian produk':'Tipe akun';f.vt.placeholder=L?'mis. Mobile Legends, Joki TOEFL':'mis. 1U, 2U';
+  lt(f.dur).textContent=L?'Sub produk':'Durasi';f.dur.placeholder=L?'mis. 86 Diamond, Paket Speaking':'mis. 1 hari, 7 hari, 1 bulan';
+  [f.garansi,f.drop,f.tipe].forEach(x=>x.parentNode.style.display=L?'none':'');
+  if(L){f.garansi.value=0;f.tipe.value='non';f.drop.value=''}else{f.garansi.value=30;f.tipe.value='garansi';delete f.garansi.dataset.m;delete f.tipe.dataset.m}}
+function sugForm(f){const n=f.produk.value.trim();
+  if(n&&!f.kat.dataset.m&&SVC_RE.test(n)!==(f.kat.value==='layanan')){f.kat.value=SVC_RE.test(n)?'layanan':'akun';katForm(f)}
+  const L=f.kat.value==='layanan',vt=normT(f.vt.value),dtxt=f.dur.value.trim(),dd=L?0:parseDurD(dtxt),dk=dd||dtxt.toLowerCase();
+  if(dd&&!L){if(!f.garansi.dataset.m)f.garansi.value=dd;if(!f.tipe.dataset.m)f.tipe.value=dd<=1?'non':'garansi'}
   if(!n)return;const h=f.harga,t=$('#hsug');
-  const l=D.orders.filter(o=>skey(o.produk,vk(o))===skey(n,vt)&&(!dd||vinfo(o).durD===dd)).sort((a,b)=>b.tgl.localeCompare(a.tgl))[0];
+  const l=D.orders.filter(o=>skey(o.produk,vk(o))===skey(n,vt)&&(!dk||ddOf(o)===dk)).sort((a,b)=>b.tgl.localeCompare(a.tgl))[0];
   if(!l){if(t)t.textContent='';return}
   if(t)t.textContent='Harga terakhir '+rp(l.harga)+' ('+fmtD(l.tgl)+'), sesuaikan kalau berubah';
   if(!h.dataset.m)h.value=l.harga}
-function addOrder(e){e.preventDefault();const f=new FormData(e.target);
-  D.orders.push({id:uid(),tgl:f.get('tgl'),produk:f.get('produk').trim(),variasi:[normT(f.get('vt')),durLabel(parseDurD(f.get('dur')))||(f.get('dur')||'').trim()].filter(Boolean).join(' '),vt:normT(f.get('vt')),dur:parseDurD(f.get('dur')),tipe:f.get('tipe')==='non'?'non':'garansi',qty:+f.get('qty'),harga:+f.get('harga'),hp:f.get('hp').trim(),garansi:+f.get('garansi'),drop:f.get('drop')||'',done:''});save();orders()}
+function addOrder(e){e.preventDefault();const f=new FormData(e.target),svc=f.get('kat')==='layanan';
+  D.orders.push(mkOrd({tgl:f.get('tgl'),produk:f.get('produk').trim(),kat:svc?'layanan':'akun',vt:f.get('vt')||'',durT:f.get('dur')||'',jenisT:f.get('tipe')==='non'?'non':'garansi',qty:+f.get('qty'),harga:+f.get('harga'),hp:f.get('hp').trim(),garansi:+f.get('garansi'),drop:f.get('drop')||''}));save();orders()}
 function upCSV(i){const r=new FileReader();r.onload=()=>{const n=parseCSV(r.result);D.orders.push(...n);save();alert(n.length+' order berhasil diimpor.');orders()};if(i.files[0])r.readAsText(i.files[0])}
 let PV=[];
 const BLN=['jan','feb','mar','apr','mei','jun','jul','ag','sep','okt','nov','des'];
@@ -186,7 +201,7 @@ function parseWA(t){
     if(!l.trim()){push();return}
     const m=l.match(/^\s*[-*•\d.)]*\s*\*?([^:=\n*]+?)\*?\s*[:=]\s*(.+)$/);if(!m)return;
     const k=m[1].toLowerCase(),v=m[2].replace(/\*/g,'').trim();let f='';
-    if(/variasi|varian|variant/.test(k))f='variasi';else if(/durasi|lama|masa aktif/.test(k))f='dur';else if(/jenis/.test(k))f='tipe';else if(/tipe|type|user/.test(k))f='vt';else if(/garansi|warranty/.test(k))f='garansi';else if(/drop|jam/.test(k))f='drop';else if(/tanggal|tgl|date/.test(k))f='tgl';
+    if(/sub\s*produk|sub\s*varian|^sub\b/.test(k))f='dur';else if(/varian|variant/.test(k))f='vt';else if(/variasi/.test(k))f='variasi';else if(/kategori/.test(k))f='kat';else if(/durasi|lama|masa aktif/.test(k))f='dur';else if(/jenis/.test(k))f='tipe';else if(/tipe|type|user/.test(k))f='vt';else if(/garansi|warranty/.test(k))f='garansi';else if(/drop|jam/.test(k))f='drop';else if(/tanggal|tgl|date/.test(k))f='tgl';
     else if(/hp|wa|telp|phone|nomor|nomer/.test(k))f='hp';else if(/jumlah|qty|banyak/.test(k))f='qty';else if(/harga|price|total/.test(k))f='harga';
     else if(/produk|item|barang|pesanan|paket|layanan/.test(k))f='produk';
     if(!f)return;if(c[f]!==undefined)push();c[f]=v});
@@ -194,10 +209,10 @@ function parseWA(t){
   return out.map(c=>{const tgl=pDate(c.tgl||'')||today();let drop='';
     if(c.drop){const m=c.drop.match(/(\d{1,2})[:.](\d{2})/);if(m)drop=(pDate(c.drop)||tgl)+'T'+m[1].padStart(2,'0')+':'+m[2]}
     const isJ=/non|tanpa|garansi/i.test(c.vt||'');
-    return mkOrd({tgl,produk:(c.produk||'').trim(),variasi:c.variasi||'',vt:isJ?'':(c.vt||''),durT:c.dur||'',jenisT:(c.tipe||'')+' '+(c.garansi||'')+' '+(isJ?c.vt:''),qty:pNum(c.qty||'1')||1,harga:pNum(c.harga||'0'),hp:(c.hp||'').replace(/[^\d+]/g,''),garansi:c.garansi?pGar(c.garansi):null,drop})});
+    return mkOrd({tgl,produk:(c.produk||'').trim(),kat:c.kat||'',variasi:c.variasi||'',vt:isJ?'':(c.vt||''),durT:c.dur||'',jenisT:(c.tipe||'')+' '+(c.garansi||'')+' '+(isJ?c.vt:''),qty:pNum(c.qty||'1')||1,harga:pNum(c.harga||'0'),hp:(c.hp||'').replace(/[^\d+]/g,''),garansi:c.garansi?pGar(c.garansi):null,drop})});
 }
 function showPV(){PV=parseWA($('#wa').value);
-  $('#pv').innerHTML=PV.length?`<div class="sc" style="margin-top:10px"><table><tr><th>Tanggal</th><th>Produk</th><th>Variasi</th><th>Jenis</th><th>Qty</th><th>Harga</th><th>HP</th><th>Garansi</th><th>Drop</th></tr>${PV.map(o=>`<tr><td>${fmtD(o.tgl)}</td><td>${esc(o.produk)||'<span class="tag er">kosong</span>'}</td><td>${esc(o.variasi)||'-'}</td><td><span class="tag ${o.tipe==='non'?'wn':'ok'}">${o.tipe==='non'?'Non garansi':'Garansi'}</span></td><td>${o.qty}</td><td>${o.harga?rp(o.harga):'<span class="tag er">kosong</span>'}</td><td>${esc(o.hp)||'<span class="tag er">kosong</span>'}</td><td>${o.garansi?o.garansi+' hari':'<span class="tag wn">0 hari</span>'}</td><td>${o.drop?fmtDT(o.drop):'-'}</td></tr>`).join('')}</table></div><p class="mu" style="margin:8px 0">Cek dulu hasilnya. Kalau ada yang salah atau kosong, perbaiki teksnya lalu klik Baca teks lagi.</p><button class="b" onclick="savePV()">Simpan ${PV.length} order</button>`:'<p class="mu" style="margin-top:10px">Tidak ada order terbaca. Pastikan tiap data ditulis dengan format <code>Nama: isi</code>, misalnya <code>Produk: Netflix</code>.</p>'}
+  $('#pv').innerHTML=PV.length?`<div class="sc" style="margin-top:10px"><table><tr><th>Tanggal</th><th>Produk</th><th>Variasi</th><th>Jenis</th><th>Qty</th><th>Harga</th><th>HP</th><th>Garansi</th><th>Drop</th></tr>${PV.map(o=>`<tr><td>${fmtD(o.tgl)}</td><td>${esc(o.produk)||'<span class="tag er">kosong</span>'}</td><td>${esc(o.variasi)||'-'}</td><td><span class="tag ${o.tipe==='non'?'wn':'ok'}">${o.kat==='layanan'?'Layanan':o.tipe==='non'?'Non garansi':'Garansi'}</span></td><td>${o.qty}</td><td>${o.harga?rp(o.harga):'<span class="tag er">kosong</span>'}</td><td>${esc(o.hp)||'<span class="tag er">kosong</span>'}</td><td>${o.kat==='layanan'?'-':o.garansi?o.garansi+' hari':'<span class="tag wn">0 hari</span>'}</td><td>${o.drop?fmtDT(o.drop):'-'}</td></tr>`).join('')}</table></div><p class="mu" style="margin:8px 0">Cek dulu hasilnya. Kalau ada yang salah atau kosong, perbaiki teksnya lalu klik Baca teks lagi.</p><button class="b" onclick="savePV()">Simpan ${PV.length} order</button>`:'<p class="mu" style="margin-top:10px">Tidak ada order terbaca. Pastikan tiap data ditulis dengan format <code>Nama: isi</code>, misalnya <code>Produk: Netflix</code>.</p>'}
 function savePV(){D.orders.push(...PV);PV=[];save();orders()}
 function mark(id){const o=D.orders.find(x=>x.id===id);o.done=new Date().toISOString();save();render()}
 function setDrop(id){const o=D.orders.find(x=>x.id===id);o.drop=nowLocal();save();render()}
@@ -205,12 +220,12 @@ function delO(id){if(!D.delArm||D.delArm!==id){D.delArm=id;setTimeout(()=>{D.del
 
 function garansi(){
   const pend=D.orders.filter(o=>!noG(o)&&o.drop&&!o.done&&testi(o).k==='wait').sort((a,b)=>a.drop.localeCompare(b.drop));
-  const latest={};D.orders.forEach(o=>{const k=normP(o.hp);if(!latest[k]||o.tgl>latest[k].tgl)latest[k]=o});
-  const rem=Object.values(latest).map(o=>({o,w:warr(o)})).filter(x=>{const d=vinfo(x.o).durD||Number(x.o.garansi)||30;return d>1&&x.w.left<=(d<=7?2:7)}).sort((a,b)=>a.w.left-b.w.left);
+  const latest={};D.orders.forEach(o=>{if(isSvc(o))return;const k=normP(o.hp);if(!latest[k]||o.tgl>latest[k].tgl)latest[k]=o});
+  const rem=Object.values(latest).map(o=>({o,w:warr(o)})).filter(x=>{const d=vinfo(x.o).durD||Number(x.o.garansi)||30;return d<=1||x.w.left<=(d<=7?2:7)}).sort((a,b)=>a.w.left-b.w.left);
   $('#app').innerHTML=`<div class="card"><h2>Menunggu testimoni (batas 24 jam)</h2><p class="mu" style="margin:0 0 8px">Pesan pengingat sudah terisi otomatis (ramah, plus penjelasan bahwa testimoni adalah bukti klaim garansi). Order non garansi tidak muncul di sini. Tinggal tekan Ingatkan WA lalu kirim di WhatsApp.</p><div class="sc"><table><tr><th>HP</th><th>Produk</th><th>Variasi</th><th>Di-drop</th><th>Sisa waktu</th><th></th></tr>
   ${pend.map(o=>`<tr><td>${esc(o.hp)}</td><td>${esc(o.produk)}</td><td>${esc(o.variasi)||'-'}</td><td>${fmtDT(o.drop)}</td><td><span class="tag wn">${testi(o).t}</span></td><td><a class="s" target="_blank" href="${waLink(o,testiMsg(o))}">Ingatkan WA</a> <button class="s" onclick="mark('${o.id}')">Sudah upload</button></td></tr>`).join('')||'<tr><td colspan="6" class="mu">Tidak ada customer yang sedang menunggu.</td></tr>'}</table></div></div>
-  <div class="card"><h2>Garansi habis atau hampir habis (potensi repeat order)</h2><p class="mu" style="margin:0 0 8px">Berdasarkan order terakhir tiap customer. Pengingat menyesuaikan durasi: paket 1 hari tidak diingatkan, paket 7 hari mulai H-2, paket lainnya mulai H-7 (atau sudah habis). Pesan sudah terisi otomatis: Netflix bisa diperpanjang di akun yang sama, produk lain lewat akun baru.</p><div class="sc"><table><tr><th>HP</th><th>Produk</th><th>Variasi</th><th>Berakhir</th><th>Status</th><th></th></tr>
-  ${rem.map(({o,w})=>`<tr><td>${esc(o.hp)}</td><td>${esc(o.produk)}</td><td>${esc(o.variasi)||'-'}</td><td>${fmtD(w.end)}</td><td><span class="tag ${w.exp?'er':'wn'}">${w.exp?'Expired '+(-w.left)+' hari lalu':w.left+' hari lagi'}</span></td><td><a class="s" target="_blank" href="${waLink(o,remMsg(o))}">Ingatkan perpanjang</a></td></tr>`).join('')||'<tr><td colspan="6" class="mu">Belum ada yang perlu diingatkan.</td></tr>'}</table></div></div>`;
+  <div class="card"><h2>Garansi habis atau hampir habis (potensi repeat order)</h2><p class="mu" style="margin:0 0 8px">Berdasarkan order terakhir tiap customer. Pengingat menyesuaikan durasi: paket 1 hari langsung muncul sejak akun dikirim (jam berakhir dihitung dari jam drop), paket 7 hari mulai H-2, paket lainnya mulai H-7 (atau sudah habis). Pesan sudah terisi otomatis: Netflix bisa diperpanjang di akun yang sama, produk lain lewat akun baru.</p><div class="sc"><table><tr><th>HP</th><th>Produk</th><th>Variasi</th><th>Berakhir</th><th>Status</th><th></th></tr>
+  ${rem.map(({o,w})=>`<tr><td>${esc(o.hp)}</td><td>${esc(o.produk)}</td><td>${esc(o.variasi)||'-'}</td><td>${fmtEnd(w)}</td><td><span class="tag ${w.exp?'er':'wn'}">${leftTxt(w)}</span></td><td><a class="s" target="_blank" href="${waLink(o,remMsg(o))}">Ingatkan perpanjang</a></td></tr>`).join('')||'<tr><td colspan="6" class="mu">Belum ada yang perlu diingatkan.</td></tr>'}</table></div></div>`;
 }
 
 const normT=t=>{t=String(t||'').trim();const m=t.match(/(\d)\s*(?:u|user)\b/i);return m?m[1]+'U':t};
@@ -218,25 +233,33 @@ function parseDurD(t){t=String(t||'').toLowerCase();let m;
   if(m=t.match(/(\d+)\s*(?:tahun|thn)/))return+m[1]*365;if(m=t.match(/(\d+)\s*(?:bulan|bln|month)/))return+m[1]*30;
   if(m=t.match(/(\d+)\s*(?:minggu|mgg|week)/))return+m[1]*7;if(m=t.match(/(\d+)\s*(?:hari|hr|day|d)\b/))return+m[1];return 0}
 const durLabel=d=>d?(d>=30&&d%30===0?d/30+' bulan':d+' hari'):'';
-function vinfo(o){const v=String(o.variasi||'');let vt=o.vt,du=o.dur;
+function vinfo(o){if(o.kat==='layanan')return{vt:o.vt||'',durD:0,dur:o.sp||'',sub:''};const v=String(o.variasi||'');let vt=o.vt,du=o.dur;
   if(vt==null){const m=v.match(/(\d)\s*(?:u|user)\b/i);vt=m?m[1]+'U':''}
   if(du==null)du=parseDurD(v);
   const sub=v.replace(/(\d)\s*(?:u|user)\b/ig,'').replace(/(\d+)\s*(?:tahun|thn|bulan|bln|month|minggu|mgg|week|hari|hr|day|d)\b/ig,'').replace(/\s+/g,' ').trim();
-  return{vt:vt||'',durD:du||0,dur:durLabel(du),sub}}
+  return{vt:vt||'',durD:du||0,dur:durLabel(du)||(o.sp||''),sub}}
 const vk=o=>{const i=vinfo(o);return i.vt||i.sub};
+const isSvc=o=>o.kat==='layanan';
+const SVC_RE=/top\s*up|topup|joki|toefl|game|diamond|voucher|gift\s*card/i;
+const ddOf=o=>vinfo(o).durD||String(o.sp||'').toLowerCase().trim()||0;
+const dlabel=d=>typeof d==='number'?durLabel(d):String(d||'');
 const skey=(n,v)=>String(n||'').toLowerCase().trim()+'|'+normT(v).toLowerCase();
-function mkOrd(b){const raw=b.variasi||'',vi=vinfo({variasi:raw});let vt=b.vt?normT(b.vt):vi.vt,dd=b.durT?parseDurD(b.durT):vi.durD;
+function mkOrd(b){const raw=b.variasi||'',svc=b.kat?/layanan|topup|top up|joki|game/i.test(b.kat):SVC_RE.test(b.produk||'');
+  if(svc){const vt=String(b.vt||raw||'').trim(),sp=String(b.durT||'').trim();
+    return{id:uid(),tgl:b.tgl,produk:b.produk,variasi:[vt,sp].filter(Boolean).join(' '),vt,dur:0,sp,kat:'layanan',tipe:'non',qty:b.qty,harga:b.harga,hp:b.hp,garansi:0,drop:'',done:''}}
+  const vi=vinfo({variasi:raw});let vt=b.vt?normT(b.vt):vi.vt,dd=b.durT?parseDurD(b.durT):vi.durD;
+  const sp=b.durT&&!dd?String(b.durT).trim():'';
   if(!vt&&vi.sub)vt=vi.sub;const jt=b.jenisT||'';
   const non=/non|tanpa/i.test(jt)?true:/garansi/i.test(jt)?false:(dd>0&&dd<=1);
-  return{id:uid(),tgl:b.tgl,produk:b.produk,variasi:[vt,durLabel(dd)].filter(Boolean).join(' '),vt,dur:dd,tipe:non?'non':'garansi',qty:b.qty,harga:b.harga,hp:b.hp,
+  return{id:uid(),tgl:b.tgl,produk:b.produk,variasi:[vt,dd?durLabel(dd):sp].filter(Boolean).join(' '),vt,dur:dd,sp,kat:'akun',tipe:non?'non':'garansi',qty:b.qty,harga:b.harga,hp:b.hp,
     garansi:b.garansi>0?b.garansi:(dd||(b.garansi==null?30:0)),drop:b.drop||'',done:''}}
-const skey3=(n,v,d)=>skey(n,v)+'|'+(d||0);
+const skey3=(n,v,d)=>skey(n,v)+'|'+(typeof d==='string'?d.toLowerCase().trim():(d||0));
 function findStock(n,v,d){return D.stock.find(x=>skey3(x.nama,x.variasi,x.dur)===skey3(n,v,d))||D.stock.find(x=>skey3(x.nama,x.variasi,x.dur)===skey3(n,v,0))||D.stock.find(x=>skey3(x.nama,x.variasi,x.dur)===skey3(n,'',0))}
 function stockRows(){
   const st={};D.stock.forEach(x=>st[skey3(x.nama,x.variasi,x.dur)]=x);
-  const kOf=o=>{const t=vk(o),d=vinfo(o).durD,k=skey3(o.produk,t,d);if(st[k])return k;const k2=skey3(o.produk,t,0);if(st[k2])return k2;const k3=skey3(o.produk,'',0);return st[k3]?k3:k};
+  const kOf=o=>{const t=vk(o),d=ddOf(o),k=skey3(o.produk,t,d);if(st[k])return k;const k2=skey3(o.produk,t,0);if(st[k2])return k2;const k3=skey3(o.produk,'',0);return st[k3]?k3:k};
   const g={};
-  D.orders.forEach(o=>{const k=kOf(o),x=g[k]||(g[k]={sold:0,rev:0,lt:'',last:0,lo:null,hi:null,nm:o.produk,vr:vk(o),du:vinfo(o).durD});
+  D.orders.forEach(o=>{const k=kOf(o);if(isSvc(o)&&!st[k])return;const x=g[k]||(g[k]={sold:0,rev:0,lt:'',last:0,lo:null,hi:null,nm:o.produk,vr:vk(o),du:vinfo(o).durD||o.sp||0});
     x.sold+=o.qty;x.rev+=tot(o);if(o.tgl>=x.lt){x.lt=o.tgl;x.last=o.harga}
     x.lo=x.lo==null?o.harga:Math.min(x.lo,o.harga);x.hi=x.hi==null?o.harga:Math.max(x.hi,o.harga)});
   return [...new Set([...Object.keys(st),...Object.keys(g)])].map(k=>{
@@ -245,24 +268,24 @@ function stockRows(){
       sisa:x?x.masuk-a.sold:null,avgJual:a.sold?a.rev/a.sold:null,lo:a.lo,hi:a.hi,last:a.sold?a.last:null,
       modal:lq?lc/lq:null,modalLast:lots.length?lots[lots.length-1].modal:null}});
 }
-const sname=s=>s.nama+(s.variasi?' · '+s.variasi:'')+(s.dur?' · '+durLabel(s.dur):'');
+const sname=s=>s.nama+(s.variasi?' · '+s.variasi:'')+(s.dur?' · '+dlabel(s.dur):'');
 function stok(){
-  const pn=[...new Set([...D.orders.map(o=>o.produk),...D.stock.map(x=>x.nama)])],vn=[...new Set(['1U','2U',...D.orders.map(o=>vk(o)),...D.stock.map(x=>normT(x.variasi))].filter(Boolean))],dn=[...new Set(['1 hari','7 hari','1 bulan',...D.orders.map(o=>vinfo(o).dur),...D.stock.map(x=>durLabel(x.dur))].filter(Boolean))];
+  const pn=[...new Set([...D.orders.map(o=>o.produk),...D.stock.map(x=>x.nama)])],vn=[...new Set(['1U','2U',...D.orders.map(o=>vk(o)),...D.stock.map(x=>normT(x.variasi))].filter(Boolean))],dn=[...new Set(['1 hari','7 hari','1 bulan',...D.orders.map(o=>vinfo(o).dur),...D.stock.map(x=>dlabel(x.dur))].filter(Boolean))];
   const rows=stockRows().sort((a,b)=>sname(a).localeCompare(sname(b),undefined,{numeric:true}));
   $('#app').innerHTML=`<div class="card"><h2>Tambah stok masuk</h2><form onsubmit="addStock(event)">
   <datalist id="dlp">${pn.map(x=>`<option value="${esc(x)}">`).join('')}</datalist><datalist id="dlv">${vn.map(x=>`<option value="${esc(x)}">`).join('')}</datalist><datalist id="dlsd">${dn.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
-  <label>Produk<input name="nama" list="dlp" required></label><label>Tipe akun<input name="variasi" list="dlv" placeholder="mis. 1U, 2U"></label><label>Durasi<input name="dur" list="dlsd" placeholder="mis. 1 hari, 7 hari, 1 bulan"></label><label>Jumlah masuk<input type="number" name="masuk" min="1" required></label>
+  <label>Produk<input name="nama" list="dlp" required></label><label>Tipe akun / varian produk<input name="variasi" list="dlv" placeholder="mis. 1U, 2U, Mobile Legends"></label><label>Durasi / sub produk<input name="dur" list="dlsd" placeholder="mis. 7 hari, 1 bulan, 86 Diamond"></label><label>Jumlah masuk<input type="number" name="masuk" min="1" required></label>
   <label>Harga modal per akun (Rp)<input type="number" name="modal" min="0" placeholder="harga beli batch ini"></label>
   <label>Batas minimum stok<input type="number" name="min" min="0" value="3"></label><button class="b">Simpan stok</button></form>
-  <p class="mu" style="margin:8px 0 0">Stok dipisah per <b>produk, tipe, dan durasi</b> (mis. Netflix 1U 7 hari), karena modalnya berbeda. Isi harga modal tiap kali stok masuk. Modal rata-rata dihitung tertimbang dari semua batch di kombinasi yang sama.</p></div>
-  <div class="card"><h2>Posisi stok per produk, tipe &amp; durasi</h2><div class="sc"><table><tr><th>Produk</th><th>Tipe</th><th>Durasi</th><th>Masuk</th><th>Terjual</th><th>Sisa</th><th>Status</th></tr>
-  ${rows.map(x=>`<tr><td>${esc(x.nama)}</td><td>${esc(x.variasi)||'-'}</td><td>${durLabel(x.dur)||'-'}</td><td>${x.masuk??'-'}</td><td>${x.sold}</td><td>${x.sisa??'-'}</td><td>${x.sisa==null?'<span class="tag wn">Stok awal belum diisi</span>':x.sisa<=0?'<span class="tag er">Habis</span>':x.sisa<=x.min?'<span class="tag wn">Segera restock</span>':'<span class="tag ok">Aman</span>'}</td></tr>`).join('')||'<tr><td colspan="7" class="mu">Belum ada data stok.</td></tr>'}</table></div>
+  <p class="mu" style="margin:8px 0 0">Stok dipisah per <b>produk, tipe/varian, dan durasi/sub produk</b> (mis. Netflix 1U 7 hari, atau Topup ML 86 Diamond), karena modalnya berbeda. Order topup/joki tidak membuat baris stok otomatis, baris muncul kalau kamu input stok/modalnya di sini. Isi harga modal tiap kali stok masuk. Modal rata-rata dihitung tertimbang dari semua batch di kombinasi yang sama.</p></div>
+  <div class="card"><h2>Posisi stok per produk, varian &amp; durasi/sub produk</h2><div class="sc"><table><tr><th>Produk</th><th>Tipe/varian</th><th>Durasi/sub</th><th>Masuk</th><th>Terjual</th><th>Sisa</th><th>Status</th></tr>
+  ${rows.map(x=>`<tr><td>${esc(x.nama)}</td><td>${esc(x.variasi)||'-'}</td><td>${dlabel(x.dur)||'-'}</td><td>${x.masuk??'-'}</td><td>${x.sold}</td><td>${x.sisa??'-'}</td><td>${x.sisa==null?'<span class="tag wn">Stok awal belum diisi</span>':x.sisa<=0?'<span class="tag er">Habis</span>':x.sisa<=x.min?'<span class="tag wn">Segera restock</span>':'<span class="tag ok">Aman</span>'}</td></tr>`).join('')||'<tr><td colspan="7" class="mu">Belum ada data stok.</td></tr>'}</table></div>
   <p class="mu" style="margin:8px 0 0">Terjual dihitung otomatis dari order, dicocokkan lewat produk, tipe, dan durasi. Stok lama yang dicatat tanpa durasi (atau tanpa tipe) tetap dipakai untuk order yang belum punya stok spesifik.</p></div>
-  <div class="card"><h2>Harga &amp; laba per unit (rata-rata)</h2><div class="sc"><table><tr><th>Produk</th><th>Tipe</th><th>Durasi</th><th>Jual terakhir</th><th>Jual rata²</th><th>Rentang jual</th><th>Modal rata²</th><th>Modal terakhir</th><th>Laba/unit</th><th>Laba/hari</th></tr>
-  ${rows.filter(x=>x.sold||x.modal!=null).map(x=>{const lb=x.avgJual!=null&&x.modal!=null?x.avgJual-x.modal:null;return`<tr><td>${esc(x.nama)}</td><td>${esc(x.variasi)||'-'}</td><td>${durLabel(x.dur)||'-'}</td><td>${x.last!=null?rp(x.last):'-'}</td><td>${x.avgJual!=null?rp(x.avgJual):'-'}</td><td>${x.lo!=null?(x.lo===x.hi?rp(x.lo):rp(x.lo)+' - '+rp(x.hi)):'-'}</td><td>${x.modal!=null?rp(x.modal):'<span class="tag wn">isi modal</span>'}</td><td>${x.modalLast!=null?rp(x.modalLast):'-'}</td><td>${lb==null?'-':`<span class="tag ${lb<0?'er':'ok'}">${rp(lb)}</span>`}</td><td>${lb!=null&&x.dur?rp(lb/x.dur):'-'}</td></tr>`}).join('')||'<tr><td colspan="10" class="mu">Belum ada data.</td></tr>'}</table></div>
+  <div class="card"><h2>Harga &amp; laba per unit (rata-rata)</h2><div class="sc"><table><tr><th>Produk</th><th>Tipe/varian</th><th>Durasi/sub</th><th>Jual terakhir</th><th>Jual rata²</th><th>Rentang jual</th><th>Modal rata²</th><th>Modal terakhir</th><th>Laba/unit</th><th>Laba/hari</th></tr>
+  ${rows.filter(x=>x.sold||x.modal!=null).map(x=>{const lb=x.avgJual!=null&&x.modal!=null?x.avgJual-x.modal:null;return`<tr><td>${esc(x.nama)}</td><td>${esc(x.variasi)||'-'}</td><td>${dlabel(x.dur)||'-'}</td><td>${x.last!=null?rp(x.last):'-'}</td><td>${x.avgJual!=null?rp(x.avgJual):'-'}</td><td>${x.lo!=null?(x.lo===x.hi?rp(x.lo):rp(x.lo)+' - '+rp(x.hi)):'-'}</td><td>${x.modal!=null?rp(x.modal):'<span class="tag wn">isi modal</span>'}</td><td>${x.modalLast!=null?rp(x.modalLast):'-'}</td><td>${lb==null?'-':`<span class="tag ${lb<0?'er':'ok'}">${rp(lb)}</span>`}</td><td>${lb!=null&&typeof x.dur==='number'&&x.dur?rp(lb/x.dur):'-'}</td></tr>`}).join('')||'<tr><td colspan="10" class="mu">Belum ada data.</td></tr>'}</table></div>
   <p class="mu" style="margin:8px 0 0">Laba/unit = harga jual rata-rata dikurangi modal rata-rata. Laba/hari membantu membandingkan durasi. Kalau modal naik, cek apakah harga jual perlu disesuaikan.</p></div>`;
 }
-function addStock(e){e.preventDefault();const f=new FormData(e.target),n=f.get('nama').trim(),v=normT(f.get('variasi')||''),d=parseDurD(f.get('dur')),q=+f.get('masuk');
+function addStock(e){e.preventDefault();const f=new FormData(e.target),n=f.get('nama').trim(),v=normT(f.get('variasi')||''),dtxt=(f.get('dur')||'').trim(),d=parseDurD(dtxt)||dtxt,q=+f.get('masuk');
   let x=D.stock.find(y=>skey3(y.nama,y.variasi,y.dur)===skey3(n,v,d));if(!x){x={nama:n,variasi:v,dur:d,masuk:0,min:0,lots:[]};D.stock.push(x)}
   x.lots=x.lots||[];x.masuk+=q;x.min=+f.get('min');
   if(f.get('modal')!=='')x.lots.push({tgl:today(),qty:q,modal:+f.get('modal')});save();stok()}
@@ -304,7 +327,7 @@ function varCard(){
   const mkN=(nm,d)=>({nm,d:d||0,q:0,r:0,c:{},ch:{},lq:0,ls:0,ms:0});
   const add=(n,o,md)=>{n.q+=o.qty;n.r+=tot(o);const k=normP(o.hp);n.c[k]=(n.c[k]||0)+1;if(md!=null){n.lq+=o.qty;n.ls+=(o.harga-md)*o.qty;n.ms+=md*o.qty}};
   const G={};
-  D.orders.filter(inP).forEach(o=>{const vi=vinfo(o),tk=vk(o),dk=vi.dur,pn=o.produk.trim(),md=modalOf(pn,tk,vi.durD);
+  D.orders.filter(inP).forEach(o=>{const vi=vinfo(o),tk=vk(o),dk=vi.dur,pn=o.produk.trim(),md=modalOf(pn,tk,ddOf(o));
     const P=G[pn]=G[pn]||mkN(pn),T=P.ch[tk]=P.ch[tk]||mkN(tk),U=T.ch[dk]=T.ch[dk]||mkN(dk,vi.durD);add(P,o,md);add(T,o,md);add(U,o,md)});
   const rt=n=>{const k=Object.keys(n.c);return k.length?Math.round(k.filter(x=>n.c[x]>1).length/k.length*100)+'%':'-'};
   const row=(n,lv)=>{const ap=n.q?n.r/n.q:0,ph=lv===2&&n.d?ap/n.d:null,md=n.lq?n.ms/n.lq:null,lb=n.lq?n.ls/n.lq:null;
@@ -314,12 +337,12 @@ function varCard(){
   Object.values(G).sort((a,b)=>b.r-a.r).forEach(P=>{
     const tks=Object.values(P.ch).sort((a,b)=>a.nm.localeCompare(b.nm)),kids=tks.some(t=>t.nm);
     body+=row(P,0);
-    if(kids)tks.forEach(T=>{const dks=Object.values(T.ch).sort((a,b)=>a.d-b.d),dk=dks.some(u=>u.nm);
+    if(kids)tks.forEach(T=>{const dks=Object.values(T.ch).sort((a,b)=>(a.d-b.d)||a.nm.localeCompare(b.nm,undefined,{numeric:true})),dk=dks.some(u=>u.nm);
       body+=row(T,1);if(dk)dks.forEach(U=>{body+=row(U,2)})});
-    else{const dks=Object.values(tks[0].ch).sort((a,b)=>a.d-b.d);if(dks.some(u=>u.nm))dks.forEach(U=>{body+=row(U,2)})}});
+    else{const dks=Object.values(tks[0].ch).sort((a,b)=>(a.d-b.d)||a.nm.localeCompare(b.nm,undefined,{numeric:true}));if(dks.some(u=>u.nm))dks.forEach(U=>{body+=row(U,2)})}});
   const opt=[['all','Semua'],['hari','Hari ini'],['7','7 hari terakhir'],['bulan','Bulan ini']];
-  return`<div class="card"><h2>Penjualan per produk, tipe &amp; durasi</h2><label style="max-width:200px;margin-bottom:8px">Periode<select onchange="setPer(this.value)">${opt.map(([v,l])=>`<option value="${v}" ${PER===v?'selected':''}>${l}</option>`).join('')}</select></label>
-  <div class="sc"><table><tr><th>Produk / tipe / durasi</th><th>Terjual</th><th>Omzet</th><th>Harga rata²</th><th>Harga/hari</th><th>Modal rata²</th><th>Laba/unit</th><th>Total laba</th><th>Repeat</th></tr>${body||'<tr><td colspan="9" class="mu">Belum ada order di periode ini.</td></tr>'}</table></div>
+  return`<div class="card"><h2>Penjualan per produk, varian &amp; durasi/sub produk</h2><label style="max-width:200px;margin-bottom:8px">Periode<select onchange="setPer(this.value)">${opt.map(([v,l])=>`<option value="${v}" ${PER===v?'selected':''}>${l}</option>`).join('')}</select></label>
+  <div class="sc"><table><tr><th>Produk / tipe-varian / durasi-sub</th><th>Terjual</th><th>Omzet</th><th>Harga rata²</th><th>Harga/hari</th><th>Modal rata²</th><th>Laba/unit</th><th>Total laba</th><th>Repeat</th></tr>${body||'<tr><td colspan="9" class="mu">Belum ada order di periode ini.</td></tr>'}</table></div>
   <p class="mu" style="margin:8px 0 0">Modal dan laba dihitung dari modal rata-rata stok tiap produk, tipe, dan durasi (tab Stok). Baris induk adalah rata-rata tertimbang dari order yang modalnya sudah diisi, jadi tanda "-" berarti modal belum diisi. Harga/hari = harga rata-rata dibagi durasi. Repeat = persentase customer yang order lebih dari sekali di grup dan periode itu. Filter periode hanya berlaku untuk tabel ini.</p></div>`}
 function dash(){
   const O=D.orders,E=D.exp,rev=O.reduce((a,o)=>a+tot(o),0),cost=E.reduce((a,x)=>a+x.jml,0),pf=rev-cost;
@@ -340,7 +363,7 @@ function dash(){
     if(months.length>=2){const a=mr(months.at(-1)),b=mr(months.at(-2));if(b>0){const g=(a-b)/b*100;I.push([g<0?'w':'',`Omzet ${months.at(-1)} ${g>=0?'naik':'turun'} ${Math.abs(g).toFixed(0)}% dibanding bulan sebelumnya.`])}}
     if(top.length)I.push(['',`${top[0][0]} menyumbang ${(top[0][1]/rev*100).toFixed(0)}% omzet. ${top[0][1]/rev>.6?'Ketergantungan tinggi pada satu produk, pertimbangkan diversifikasi.':'Sebaran produk cukup sehat.'}`]);
     I.push([nc&&rc/nc<.2?'w':'',`Repeat rate ${nc?(rc/nc*100).toFixed(0):0}% (${rc} dari ${nc} customer). Customer lama biasanya lebih murah didapat daripada customer baru.`]);
-    const exn=Object.values((()=>{const l={};O.forEach(o=>{const k=normP(o.hp);if(!l[k]||o.tgl>l[k].tgl)l[k]=o});return l})()).filter(o=>warr(o).exp).length;
+    const exn=Object.values((()=>{const l={};O.forEach(o=>{if(isSvc(o))return;const k=normP(o.hp);if(!l[k]||o.tgl>l[k].tgl)l[k]=o});return l})()).filter(o=>warr(o).exp).length;
     if(exn)I.push(['w',`${exn} customer garansinya sudah habis dan belum order lagi. Buka tab Garansi & Repeat untuk kirim penawaran.`]);
     const wd=O.filter(o=>o.drop&&!noG(o)),ok=wd.filter(o=>o.done).length;
     if(wd.length)I.push([ok/wd.length<.7?'w':'',`${(ok/wd.length*100).toFixed(0)}% customer sudah upload testimoni.`]);
@@ -359,7 +382,7 @@ function dash(){
   <div class="card"><h2>Analisa untuk keputusanmu</h2>${I.map(([c,t])=>`<div class="ins ${c}">${t}</div>`).join('')}</div>
   ${varCard()}
   <div class="card"><h2>Produk terlaris</h2><div class="sc"><table><tr><th>Produk</th><th>Omzet</th></tr>${top.slice(0,5).map(([n,v])=>`<tr><td>${esc(n)}</td><td>${rp(v)}</td></tr>`).join('')||'<tr><td colspan="2" class="mu">Belum ada data.</td></tr>'}</table></div></div>
-  <p class="mu" style="font-size:12px">Data tersimpan di browser perangkat ini saja. Pakai satu perangkat yang sama dan jangan hapus data browser.</p>`;
+  <p class="mu" style="font-size:12px">Data tersimpan di cloud dan otomatis tersinkron. Buka dari perangkat mana saja, lalu masuk dengan akun Google admin yang sama. Pastikan indikator di atas menunjukkan "Tersimpan di cloud ✓" sebelum menutup halaman.</p>`;
 }
 let SY=[];
 function tparse(v){if(v==null||v==='')return null;if(typeof v==='number')return new Date(v<1e12?v*1000:v);const s=String(v),m=s.match(/(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})[,\sT]+(\d{1,2})[:.](\d{2})/);if(m)return new Date(+m[3],m[2]-1,+m[1],+m[4],+m[5]);const d=new Date(s);return isNaN(d)?null:d}
@@ -415,7 +438,7 @@ async function decide(id,st){const c=CLAIMS.find(x=>x.id===id);if(!c)return;
   try{await fx.updateDoc(fx.doc(fx.db,'claims',id),{st})}catch(e){alert('Gagal update klaim: '+e.message);return}
   if(st==='Disetujui'){const j=+($('#cx-'+id).value||0),o=D.orders.filter(o=>p0(o.hp)===c.w).sort((a,b)=>b.tgl.localeCompare(a.tgl))[0];
     if(j>0)D.exp.push({id:uid(),tgl:today(),kat:'Refund/ganti akun',ket:'Klaim '+c.w+' '+(c.app||''),jml:j});
-    const s=o&&findStock(o.produk,vk(o),vinfo(o).durD);if(s)s.masuk-=1;
+    const s=o&&findStock(o.produk,vk(o),ddOf(o));if(s)s.masuk-=1;
     D.comp.push({id:uid(),tgl:today(),hp:c.w,isi:'Klaim web: '+c.k,st:'Selesai'})}
   else D.comp.push({id:uid(),tgl:today(),hp:c.w,isi:'Klaim web (ditolak): '+c.k,st:'Selesai'});
   save()}
