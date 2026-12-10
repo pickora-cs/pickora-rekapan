@@ -67,6 +67,15 @@ input,select,textarea{border-radius:12px;border:2px solid var(--bd)}
 .hd{font-weight:700;color:var(--ac);font-size:14px}
 #who{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px}
 .chip{background:var(--sf);border:2px solid var(--bd);border-radius:999px;padding:3px 10px}
+
+.ak{border:2px solid var(--bd);border-radius:14px;padding:10px 12px;margin:10px 0;background:var(--sf)}
+.akh{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:4px}
+.akr{margin:5px 0;word-break:break-all;font-size:14px}
+.aka{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.chps{display:flex;gap:6px;flex-wrap:wrap}
+.chp{border:2px solid var(--bd);background:var(--sf);color:var(--ok);border-radius:999px;padding:4px 10px;font-weight:600;font:inherit;font-weight:600;cursor:pointer}
+.chp.u{background:color-mix(in srgb,var(--er) 15%,transparent);color:var(--er)}
+.cdet{min-height:20px;font-size:13px;margin:6px 0}
 </style>
 </head>
 <body>
@@ -79,7 +88,7 @@ const FB={apiKey:'AIzaSyCq_Hed8LIX-bXk8Jf-t4_Ff_Co2p9HL5U',authDomain:'pickora-c
 const ADM_H='5e429acf3e6680b1257f14a9f2fd7285503ce74011ef850c4dfea9006d4265f5'; // hash email admin (email tidak ditampilkan di web)
 const sha=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('pk:'+s)))].map(b=>b.toString(16).padStart(2,'0')).join('');
 const K='rekap_v1';
-let D={orders:[],exp:[],stock:[],comp:[]},tab='dash';
+let D={orders:[],exp:[],stock:[],comp:[],akun:[]},tab='dash';
 try{const r=localStorage.getItem(K);if(r)D=Object.assign(D,JSON.parse(r))}catch(e){}
 function p0(p){p=String(p||'').replace(/\D/g,'');if(p.startsWith('62'))p='0'+p.slice(2);else if(p&&!p.startsWith('0'))p='0'+p;return p}
 const save=()=>{D.orders.forEach(o=>o.hp=p0(o.hp));try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}cloudSave()};
@@ -125,10 +134,10 @@ function remMsg(o){const w=warr(o),nf=/netflix/i.test(o.produk),n=pname(o);
 function testiMsg(o){const t=testi(o);
   return 'Halo kak! 👋 Makasih sudah order '+pname(o)+' di Pickora 🥰\n\nJangan lupa upload testimoni di web order maksimal 24 jam setelah akun dikirim ya'+(t.k==='wait'?' (sisa '+t.t.replace('Sisa ','')+' ⏰)':'')+'. Testimoni ini jadi bukti klaim garansi, jadi tanpa testimoni garansi belum bisa kami proses 🙏\n\nKalau sudah upload, kabari kami ya 💕'}
 
-const tabs=[['dash','Dashboard'],['orders','Order'],['garansi','Garansi & Repeat'],['stok','Stok'],['keluar','Pengeluaran'],['komplain','Komplain'],['sync','Impor manual']];
+const tabs=[['dash','Dashboard'],['orders','Order'],['garansi','Garansi & Repeat'],['stok','Stok'],['akun','Akun'],['keluar','Pengeluaran'],['komplain','Komplain'],['sync','Impor manual']];
 function nav(){$('#nav').innerHTML=tabs.map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="go('${k}')">${l}</button>`).join('')}
 function go(k){tab=k;nav();render()}
-function render(){if(PROOFS.length)autoMatch();({dash,orders,garansi,stok,keluar,komplain,sync})[tab]()}
+function render(){if(PROOFS.length)autoMatch();({dash,orders,garansi,stok,akun,keluar,komplain,sync})[tab]()}
 
 function parseCSV(txt){
   const lines=txt.trim().split(/\r?\n/);if(lines.length<2)return[];
@@ -290,6 +299,66 @@ function addStock(e){e.preventDefault();const f=new FormData(e.target),n=f.get('
   x.lots=x.lots||[];x.masuk+=q;x.min=+f.get('min');
   if(f.get('modal')!=='')x.lots.push({tgl:today(),qty:q,modal:+f.get('modal')});save();stok()}
 
+
+let AK={q:'',p:'',j:'',s:'',e:null};const AKSHOW=new Set();
+function akSt(a){if(a.jenis==='sharing'){const sl=a.sl||[],n=sl.length,u=sl.filter(x=>x.u).length;return n&&u>=n?{t:'Penuh',c:'er',avail:false,u,n}:{t:'Slot kosong '+(n-u)+'/'+n,c:u?'wn':'ok',avail:true,u,n}}return a.sold?{t:'Terjual',c:'er',avail:false}:{t:'Tersedia',c:'ok',avail:true}}
+function akFilter(k,v){AK[k]=v;akun()}
+function akMut(id,fn){const a=(D.akun||[]).find(x=>x.id===id);if(a){fn(a);save();akun()}}
+const akSold=id=>akMut(id,a=>{a.sold=!a.sold});
+const akFull=id=>akMut(id,a=>{a.sl.forEach(x=>{x.u=1})});
+function akSlot(id,i){const a=D.akun.find(x=>x.id===id),s=a&&a.sl[i];if(!s)return;
+  if(s.u){if(!confirm('Slot '+(i+1)+(s.ket?' ('+s.ket+')':'')+' dipakai. Kosongkan slot ini?'))return;s.u=0;s.ket=''}
+  else{const k=prompt('Slot '+(i+1)+' dipakai siapa? (opsional, mis. nama atau no HP)','');if(k===null)return;s.u=1;s.ket=k.trim()}
+  save();akun()}
+function akPw(id){AKSHOW.has(id)?AKSHOW.delete(id):AKSHOW.add(id);akun()}
+function akCopy(id,f,b){const a=D.akun.find(x=>x.id===id);if(!a)return;const v=f==='pw'?a.pw:a.email,t=b.textContent;
+  const ok=()=>{b.textContent='✓';setTimeout(()=>b.textContent=t,1200)};
+  if(navigator.clipboard)navigator.clipboard.writeText(v).then(ok,()=>prompt('Salin manual:',v));else prompt('Salin manual:',v)}
+function akEdit(id){AK.e=id;akun();window.scrollTo(0,0)}
+function akCancel(){AK.e=null;akun()}
+function akDel(id){const a=D.akun.find(x=>x.id===id);if(a&&confirm('Hapus akun '+a.email+'?')){D.akun=D.akun.filter(x=>x.id!==id);save();akun()}}
+function saveAkun(ev){ev.preventDefault();const f=new FormData(ev.target),jenis=f.get('jenis'),slot=Math.max(1,+f.get('slot')||1);
+  const base={produk:f.get('produk').trim(),tgl:f.get('tgl'),sup:f.get('sup').trim(),jenis,modal:+f.get('modal')||0,cat:f.get('cat').trim()};
+  const mkSl=old=>[...Array(slot)].map((_,i)=>old&&old[i]?old[i]:{u:0,ket:''});
+  if(AK.e){const a=D.akun.find(x=>x.id===AK.e);if(a){Object.assign(a,base,{email:f.get('email').trim(),pw:f.get('pw')});
+      if(jenis==='sharing'){a.sl=mkSl(a.sl);delete a.sold}else{delete a.sl;a.sold=!!a.sold}}AK.e=null}
+  else{const bulk=(f.get('bulk')||'').split('\n').map(x=>x.trim()).filter(Boolean);
+    const items=bulk.length?bulk.map(l=>{const m=l.match(/^(\S+?)\s*[|;:,\t ]\s*(.+)$/);return m?{email:m[1],pw:m[2].trim()}:{email:l,pw:''}}):(f.get('email').trim()?[{email:f.get('email').trim(),pw:f.get('pw')}]:[]);
+    if(!items.length){alert('Isi email, atau tempel daftar akun (satu per baris).');return}
+    items.forEach(it=>{const a={id:uid(),...base,...it};if(jenis==='sharing')a.sl=mkSl(null);else a.sold=false;D.akun.push(a)})}
+  save();akun()}
+function akun(){const L=D.akun=D.akun||[],e=AK.e?L.find(a=>a.id===AK.e):null,v=(k,d='')=>e&&e[k]!=null?e[k]:d,q=AK.q.toLowerCase().trim();
+  const prods=[...new Set([...L.map(a=>a.produk),...D.orders.map(o=>o.produk)].filter(Boolean))],sups=[...new Set(L.map(a=>a.sup).filter(Boolean))];
+  const rows=L.filter(a=>(!q||[a.email,a.sup,a.produk,a.cat].join(' ').toLowerCase().includes(q))&&(!AK.p||a.produk===AK.p)&&(!AK.j||a.jenis===AK.j)&&(!AK.s||(AK.s==='ada')===akSt(a).avail))
+    .sort((a,b)=>(akSt(b).avail-akSt(a).avail)||String(b.tgl).localeCompare(String(a.tgl)));
+  const pAv=L.filter(a=>a.jenis!=='sharing'&&akSt(a).avail).length,sh=L.filter(a=>a.jenis==='sharing'),shAv=sh.filter(a=>akSt(a).avail).length,slK=sh.reduce((t,a)=>t+(a.sl||[]).filter(x=>!x.u).length,0),done=L.filter(a=>!akSt(a).avail).length;
+  const sel=(k,opts,lab)=>`<label>${lab}<select onchange="akFilter('${k}',this.value)">${opts.map(([val,t])=>`<option value="${esc(val)}" ${AK[k]===val?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`;
+  const jn=v('jenis','private');
+  $('#app').innerHTML=`<div class="grid">${kp('Total akun',L.length)}${kp('Private tersedia',pAv)}${kp('Sharing ada slot',shAv+' akun · '+slK+' slot')}${kp('Terjual / penuh',done)}</div>
+  <div class="card"><h2>${e?'Edit akun':'Tambah akun'}</h2><form onsubmit="saveAkun(event)">
+  <datalist id="dlap">${prods.map(x=>`<option value="${esc(x)}">`).join('')}</datalist><datalist id="dlas">${sups.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
+  <label>Produk<input name="produk" list="dlap" value="${esc(v('produk'))}" placeholder="mis. Netflix 1U" required></label>
+  <label>Jenis<select name="jenis" onchange="this.form.slot.parentNode.style.display=this.value==='sharing'?'':'none'"><option value="private" ${jn==='private'?'selected':''}>Private</option><option value="sharing" ${jn==='sharing'?'selected':''}>Sharing</option></select></label>
+  <label style="${jn==='sharing'?'':'display:none'}">Jumlah slot<input type="number" name="slot" min="1" value="${e&&e.sl?e.sl.length:4}"></label>
+  <label>Email / username${e?'':' (akun tunggal)'}<input name="email" value="${esc(v('email'))}"></label>
+  <label>Password<input name="pw" value="${esc(v('pw'))}" autocomplete="off"></label>
+  <label>Tanggal beli<input type="date" name="tgl" value="${esc(v('tgl',today()))}" required></label>
+  <label>Nama supplier<input name="sup" list="dlas" value="${esc(v('sup'))}"></label>
+  <label>Harga beli (opsional)<input type="number" name="modal" min="0" value="${v('modal','')||''}"></label>
+  <label>Catatan (opsional)<input name="cat" value="${esc(v('cat'))}" placeholder="mis. garansi supplier 30 hari"></label>
+  ${e?'':'<label>Atau tempel banyak akun sekaligus<textarea name="bulk" rows="4" placeholder="email1@gmail.com|password1&#10;email2@gmail.com|password2"></textarea></label>'}
+  <button class="b">${e?'Simpan perubahan':'Simpan akun'}</button>${e?'<button type="button" class="s" onclick="akCancel()">Batal</button>':''}</form>
+  <p class="mu" style="margin:8px 0 0;font-size:12px">Untuk tempel banyak akun, pisahkan email dan password dengan | atau spasi atau titik dua; produk, jenis, tanggal, supplier, dan slot diambil dari isian di atas.</p></div>
+  <div class="card"><h2>Daftar akun (${rows.length})</h2>
+  <label>Cari (email, supplier, produk, catatan)<input value="${esc(AK.q)}" onchange="akFilter('q',this.value)"></label>
+  ${sel('p',[['','Semua produk'],...prods.map(x=>[x,x])],'Produk')}${sel('j',[['','Semua jenis'],['private','Private'],['sharing','Sharing']],'Jenis')}${sel('s',[['','Semua status'],['ada','Tersedia / ada slot'],['habis','Terjual / penuh']],'Status')}
+  ${rows.map(a=>{const st=akSt(a),sh=AKSHOW.has(a.id),sl=a.sl||[];return`<div class="ak"><div class="akh"><b>${esc(a.produk)||'(tanpa produk)'}</b><span class="tag ${a.jenis==='sharing'?'wn':'ok'}">${a.jenis==='sharing'?'Sharing':'Private'}</span><span class="tag ${st.c}">${st.t}</span></div>
+  <div class="akr"><span class="mu">Email</span> ${esc(a.email)||'-'} <button class="s" onclick="akCopy('${a.id}','email',this)">Salin</button></div>
+  <div class="akr"><span class="mu">Password</span> ${sh?esc(a.pw)||'-':'••••••••'} <button class="s" onclick="akPw('${a.id}')">${sh?'Sembunyi':'Lihat'}</button><button class="s" onclick="akCopy('${a.id}','pw',this)">Salin</button></div>
+  <div class="akr mu">Beli ${fmtD(a.tgl)} · Supplier: ${esc(a.sup)||'-'}${a.modal?' · Modal '+rp(a.modal):''}</div>${a.cat?`<div class="akr mu">📝 ${esc(a.cat)}</div>`:''}
+  ${a.jenis==='sharing'?`<div class="akr"><div class="chps">${sl.map((x,i)=>`<button type="button" class="chp ${x.u?'u':''}" onclick="akSlot('${a.id}',${i})">${x.u?'●':'○'} Slot ${i+1}</button>`).join('')}</div>${sl.some(x=>x.u&&x.ket)?`<div class="mu" style="font-size:12px;margin-top:4px">${sl.map((x,i)=>x.u&&x.ket?'Slot '+(i+1)+': '+esc(x.ket):'').filter(Boolean).join(' · ')}</div>`:''}<div class="mu" style="font-size:12px;margin-top:4px">○ kosong, ● terpakai. Ketuk slot untuk mengubah.</div></div>`:''}
+  <div class="aka">${a.jenis==='sharing'?`<button class="s" onclick="akFull('${a.id}')">Tandai penuh</button>`:`<button class="s" onclick="akSold('${a.id}')">${a.sold?'Kembalikan ke tersedia':'Tandai terjual'}</button>`}<button class="s" onclick="akEdit('${a.id}')">Edit</button><button class="s" onclick="akDel('${a.id}')">Hapus</button></div></div>`}).join('')||'<p class="mu">Belum ada akun yang cocok.</p>'}
+  <p class="mu" style="margin:8px 0 0;font-size:12px">Password tersimpan apa adanya di data cloud, jadi pastikan hanya akun admin yang bisa mengakses database.</p></div>`}
 function keluar(){
   const rows=[...D.exp].sort((a,b)=>b.tgl.localeCompare(a.tgl));
   $('#app').innerHTML=`<div class="card"><h2>Catat pengeluaran</h2><form onsubmit="addExp(event)">
@@ -344,6 +413,47 @@ function varCard(){
   return`<div class="card"><h2>Penjualan per produk, varian &amp; durasi/sub produk</h2><label style="max-width:200px;margin-bottom:8px">Periode<select onchange="setPer(this.value)">${opt.map(([v,l])=>`<option value="${v}" ${PER===v?'selected':''}>${l}</option>`).join('')}</select></label>
   <div class="sc"><table><tr><th>Produk / tipe-varian / durasi-sub</th><th>Terjual</th><th>Omzet</th><th>Harga rata²</th><th>Harga/hari</th><th>Modal rata²</th><th>Laba/unit</th><th>Total laba</th><th>Repeat</th></tr>${body||'<tr><td colspan="9" class="mu">Belum ada order di periode ini.</td></tr>'}</table></div>
   <p class="mu" style="margin:8px 0 0">Modal dan laba dihitung dari modal rata-rata stok tiap produk, tipe, dan durasi (tab Stok). Baris induk adalah rata-rata tertimbang dari order yang modalnya sudah diisi, jadi tanda "-" berarti modal belum diisi. Harga/hari = harga rata-rata dibagi durasi. Repeat = persentase customer yang order lebih dari sekali di grup dan periode itu. Filter periode hanya berlaku untuk tabel ini.</p></div>`}
+
+let CM=today().slice(0,7),CY=today().slice(0,4);const CH={};
+function shiftM(d){const[y,m]=CM.split('-').map(Number),t=new Date(y,m-1+d,1);CM=t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0');dash()}
+function shiftY(d){CY=String(+CY+d);dash()}
+const rb=n=>n>=1e6?(Math.round(n/1e5)/10)+'jt':n>=1e3?Math.round(n/1e3)+'rb':String(Math.round(n));
+function niceMax(v){if(v<=0)return 1;const p=Math.pow(10,Math.floor(Math.log10(v)));for(const c of[1,2,2.5,5,10])if(c*p>=v)return c*p;return 10*p}
+function agg(keyFn,keys){const ix=new Map(keys.map((k,i)=>[k,i])),om=keys.map(()=>0),ex=keys.map(()=>0),od=keys.map(()=>0);
+  D.orders.forEach(o=>{const i=ix.get(keyFn(String(o.tgl)));if(i!=null){om[i]+=tot(o);od[i]++}});
+  D.exp.forEach(x=>{const i=ix.get(keyFn(String(x.tgl)));if(i!=null)ex[i]+=x.jml});return{om,ex,od}}
+function chartSVG(id,full,labs,d,sel){CH[id]={full,...d};
+  const n=labs.length,cw=n>12?24:48,L=46,R=30,T=14,B=28,H=230,pw=n*cw,W=pw+L+R,ph=H-T-B;
+  const mx=niceMax(Math.max(0,...d.om,...d.ex)),mo=Math.max(1,...d.od),bw=Math.min(cw*.36,16);
+  let g='';for(let k=0;k<=3;k++){const y=T+ph-k/3*ph;g+=`<line x1="${L}" x2="${L+pw}" y1="${y}" y2="${y}" stroke="var(--bd)" stroke-width="1"/><text x="${L-5}" y="${y+3}" font-size="10" text-anchor="end" fill="var(--mu)">${rb(mx*k/3)}</text>`}
+  g+=`<text x="${L+pw+5}" y="${T+ph+3}" font-size="10" fill="var(--ok)">0</text><text x="${L+pw+5}" y="${T+3}" font-size="10" fill="var(--ok)">${mo}</text>`;
+  let bars='',pts=[],dots='',xl='',hit='';
+  for(let i=0;i<n;i++){const x0=L+i*cw+cw/2,ho=d.om[i]/mx*ph,he=d.ex[i]/mx*ph;
+    if(ho>0)bars+=`<rect x="${x0-bw-1}" y="${T+ph-ho}" width="${bw}" height="${ho}" rx="3" fill="var(--ac)"/>`;
+    if(he>0)bars+=`<rect x="${x0+1}" y="${T+ph-he}" width="${bw}" height="${he}" rx="3" fill="var(--wn)"/>`;
+    if(d.od[i]>0){const y=T+ph-d.od[i]/mo*ph;pts.push(x0+','+y);dots+=`<circle cx="${x0}" cy="${y}" r="2.6" fill="var(--ok)"/>`}
+    xl+=`<text x="${x0}" y="${H-B+15}" font-size="10" text-anchor="middle" fill="var(--mu)">${labs[i]}</text>`;
+    hit+=`<rect class="hl" data-i="${i}" x="${L+i*cw}" y="${T}" width="${cw}" height="${ph}" fill="var(--ac)" fill-opacity="${i===sel?.15:0}" style="cursor:pointer" onclick="selPt('${id}',${i})"/>`}
+  const line=pts.length>1?`<polyline points="${pts.join(' ')}" fill="none" stroke="var(--ok)" stroke-width="2"/>`:'';
+  return`<div class="sc"><svg id="${id}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" style="width:100%;min-width:${W}px;height:auto;display:block">${g}${bars}${line}${dots}${xl}${hit}</svg></div>`}
+const detTxt=(c,i)=>`${c.full[i]}: Omzet ${rp(c.om[i])} · Pengeluaran ${rp(c.ex[i])} · ${c.od[i]} order`;
+function selPt(id,i){const c=CH[id];$('#'+id+'d').textContent=detTxt(c,i);document.querySelectorAll('#'+id+' .hl').forEach(r=>r.setAttribute('fill-opacity',+r.dataset.i===i?'.15':'0'))}
+const navH=(fl,fr,t)=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 0"><button class="s" onclick="${fl}">◀</button><b>${t}</b><button class="s" onclick="${fr}">▶</button></div>`;
+const legend='<p class="mu" style="margin:6px 0 0;font-size:12px"><span style="color:var(--ac)">■</span> Omzet &nbsp; <span style="color:var(--wn)">■</span> Pengeluaran &nbsp; <span style="color:var(--ok)">●</span> Jumlah order (sumbu kanan). Ketuk batang untuk lihat detail.</p>';
+const kp=(a,b)=>`<div class="kpi"><small>${a}</small><b>${b}</b></div>`;
+function dailyCard(){const[y,m]=CM.split('-').map(Number),n=new Date(y,m,0).getDate(),mn=new Date(y,m-1,1).toLocaleDateString('id-ID',{month:'long',year:'numeric'});
+  const keys=[...Array(n)].map((_,i)=>CM+'-'+String(i+1).padStart(2,'0')),d=agg(t=>t.slice(0,10),keys),cur=CM===today().slice(0,7);
+  const full=keys.map((k,i)=>(i+1)+' '+mn),to=d=>d.reduce((a,b)=>a+b,0),best=d.om.indexOf(Math.max(...d.om)),days=cur?new Date().getDate():n,
+    sel=cur?new Date().getDate()-1:(to(d.om)?best:0);CH['cd']={full,...d};
+  return`<div class="card"><h2>Grafik harian</h2>${navH('shiftM(-1)','shiftM(1)',mn)}${chartSVG('cd',full,keys.map((k,i)=>i+1),d,sel)}
+  <div class="cdet" id="cdd">${detTxt(CH.cd,sel)}</div>${legend}
+  <div class="grid" style="margin-top:8px">${kp('Omzet bulan ini',rp(to(d.om)))}${kp('Jumlah order',to(d.od))}${kp('Rata-rata omzet/hari',rp(to(d.om)/days))}${kp('Hari tertinggi',to(d.om)?(best+1)+' · '+rp(d.om[best]):'-')}</div></div>`}
+function yearCard(){const mon=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'],keys=mon.map((_,i)=>CY+'-'+String(i+1).padStart(2,'0')),d=agg(t=>t.slice(0,7),keys),cur=CY===today().slice(0,4);
+  const full=mon.map((x,i)=>new Date(+CY,i,1).toLocaleDateString('id-ID',{month:'long',year:'numeric'})),to=a=>a.reduce((x,y)=>x+y,0),best=d.om.indexOf(Math.max(...d.om)),
+    nm=cur?new Date().getMonth()+1:12,sel=cur?new Date().getMonth():(to(d.om)?best:0);CH['cy']={full,...d};
+  return`<div class="card"><h2>Grafik bulanan</h2>${navH('shiftY(-1)','shiftY(1)','Tahun '+CY)}${chartSVG('cy',full,mon,d,sel)}
+  <div class="cdet" id="cyd">${detTxt(CH.cy,sel)}</div>${legend}
+  <div class="grid" style="margin-top:8px">${kp('Omzet tahun '+CY,rp(to(d.om)))}${kp('Jumlah order',to(d.od))}${kp('Rata-rata omzet/bulan',rp(to(d.om)/nm))}${kp('Bulan tertinggi',to(d.om)?mon[best]+' · '+rp(d.om[best]):'-')}</div></div>`}
 function dash(){
   const O=D.orders,E=D.exp,rev=O.reduce((a,o)=>a+tot(o),0),cost=E.reduce((a,x)=>a+x.jml,0),pf=rev-cost;
   const mk=d=>d.slice(0,7),months=[...new Set([...O.map(o=>mk(o.tgl)),...E.map(x=>mk(x.tgl))])].sort().slice(-6);
@@ -369,6 +479,7 @@ function dash(){
     if(wd.length)I.push([ok/wd.length<.7?'w':'',`${(ok/wd.length*100).toFixed(0)}% customer sudah upload testimoni.`]);
     const low=stockRows().filter(s=>s.sisa!=null&&s.sisa<=s.min);
     if(low.length)I.push(['e',`Stok menipis: ${low.map(s=>esc(sname(s))).join(', ')}.`]);
+    if((D.akun||[]).length){const A=D.akun,pa=A.filter(a=>a.jenis!=='sharing'&&akSt(a).avail).length,sk=A.filter(a=>a.jenis==='sharing').reduce((t,a)=>t+(a.sl||[]).filter(x=>!x.u).length,0);I.push([pa+sk?'':'w','Stok akun: '+pa+' private tersedia dan '+sk+' slot sharing masih kosong.'+(pa+sk?'':' Semua sudah terjual atau penuh, saatnya restock.')])}
     if(topK&&cost)I.push(['',`Pengeluaran terbesar: ${esc(topK[0])} (${(topK[1]/cost*100).toFixed(0)}% dari total biaya).`]);
     const dow=[0,0,0,0,0,0,0];O.forEach(o=>dow[new Date(o.tgl+'T00:00').getDay()]+=tot(o));
     const bi=dow.indexOf(Math.max(...dow));I.push(['',`Hari terlaris: ${['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'][bi]}. Cocok untuk jadwal promo atau posting.`]);
@@ -377,8 +488,8 @@ function dash(){
   <div class="kpi"><small>Omzet</small><b>${rp(rev)}</b></div><div class="kpi"><small>Pengeluaran</small><b>${rp(cost)}</b></div>
   <div class="kpi"><small>Laba bersih</small><b style="color:${pf>=0?'var(--ok)':'var(--er)'}">${rp(pf)}</b></div>
   <div class="kpi"><small>Jumlah order</small><b>${O.length}</b></div><div class="kpi"><small>Rata-rata per order</small><b>${rp(O.length?rev/O.length:0)}</b></div></div>
-  <div class="card"><h2>Omzet vs pengeluaran per bulan</h2><div class="bars">${months.map(m=>`<div class="bc"><div class="bp"><i style="height:${mr(m)/mx*100}%;background:var(--ac)" title="Omzet ${rp(mr(m))}"></i><i style="height:${me(m)/mx*100}%;background:var(--wn)" title="Pengeluaran ${rp(me(m))}"></i></div>${m}</div>`).join('')||'<span class="mu">Belum ada data.</span>'}</div>
-  <p class="mu" style="margin:8px 0 0;font-size:12px"><span style="color:var(--ac)">■</span> Omzet &nbsp; <span style="color:var(--wn)">■</span> Pengeluaran</p></div>
+  ${dailyCard()}
+  ${yearCard()}
   <div class="card"><h2>Analisa untuk keputusanmu</h2>${I.map(([c,t])=>`<div class="ins ${c}">${t}</div>`).join('')}</div>
   ${varCard()}
   <div class="card"><h2>Produk terlaris</h2><div class="sc"><table><tr><th>Produk</th><th>Omzet</th></tr>${top.slice(0,5).map(([n,v])=>`<tr><td>${esc(n)}</td><td>${rp(v)}</td></tr>`).join('')||'<tr><td colspan="2" class="mu">Belum ada data.</td></tr>'}</table></div></div>
@@ -405,7 +516,7 @@ let fx=null,usr=null,tmr=null,PROOFS=[],CLAIMS=[];
 const isAdm=async u=>!!u&&(await sha((u.email||'').toLowerCase()))===ADM_H;
 function stat(t){const e=$('#sv');if(e)e.textContent=t}
 function cloudSave(){if(!fx||!usr)return;clearTimeout(tmr);tmr=setTimeout(async()=>{try{const{q,delArm,api,...d}=D;await fx.setDoc(fx.doc(fx.db,'rekap','main'),{...d,u:Date.now()});stat('Tersimpan di cloud ✓')}catch(e){stat('Gagal simpan: '+e.message)}},800)}
-async function cloudLoad(){try{const s=await fx.getDoc(fx.doc(fx.db,'rekap','main'));if(s.exists())D=Object.assign({orders:[],exp:[],stock:[],comp:[],seen:{}},s.data());else if(D.orders.length||D.exp.length)cloudSave()}catch(e){stat('Gagal ambil data: '+e.message)}}
+async function cloudLoad(){try{const s=await fx.getDoc(fx.doc(fx.db,'rekap','main'));if(s.exists())D=Object.assign({orders:[],exp:[],stock:[],comp:[],akun:[],seen:{}},s.data());else if(D.orders.length||D.exp.length)cloudSave()}catch(e){stat('Gagal ambil data: '+e.message)}}
 function autoMatch(){D.seen=D.seen||{};let n=0;PROOFS.forEach(p=>{if(D.seen[p.id])return;const o=D.orders.filter(o=>p0(o.hp)===p.w&&!o.done).sort((a,b)=>b.tgl.localeCompare(a.tgl))[0];if(o){o.done=new Date(p.t).toISOString();D.seen[p.id]=1;n++}});if(n){save();stat(n+' testimoni dari web Pickora tersinkron ✓')}}
 function listen(){
   fx.onSnapshot(fx.collection(fx.db,'proofs'),s=>{PROOFS=s.docs.map(d=>({id:d.id,...d.data()}));autoMatch();if(['dash','garansi','komplain'].includes(tab))render()},e=>stat('Gagal baca testimoni: '+e.code));
