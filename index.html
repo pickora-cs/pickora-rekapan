@@ -88,7 +88,7 @@ const FB={apiKey:'AIzaSyCq_Hed8LIX-bXk8Jf-t4_Ff_Co2p9HL5U',authDomain:'pickora-c
 const ADM_H='5e429acf3e6680b1257f14a9f2fd7285503ce74011ef850c4dfea9006d4265f5'; // hash email admin (email tidak ditampilkan di web)
 const sha=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('pk:'+s)))].map(b=>b.toString(16).padStart(2,'0')).join('');
 const K='rekap_v1';
-let D={orders:[],exp:[],stock:[],comp:[],akun:[]},tab='dash';
+let D={orders:[],exp:[],stock:[],comp:[],akun:[],fu:{}},tab='dash';
 try{const r=localStorage.getItem(K);if(r)D=Object.assign(D,JSON.parse(r))}catch(e){}
 function p0(p){p=String(p||'').replace(/\D/g,'');if(p.startsWith('62'))p='0'+p.slice(2);else if(p&&!p.startsWith('0'))p='0'+p;return p}
 const save=()=>{D.orders.forEach(o=>o.hp=p0(o.hp));try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}cloudSave()};
@@ -134,10 +134,10 @@ function remMsg(o){const w=warr(o),nf=/netflix/i.test(o.produk),n=pname(o);
 function testiMsg(o){const t=testi(o);
   return 'Halo kak! 👋 Makasih sudah order '+pname(o)+' di Pickora 🥰\n\nJangan lupa upload testimoni di web order maksimal 24 jam setelah akun dikirim ya'+(t.k==='wait'?' (sisa '+t.t.replace('Sisa ','')+' ⏰)':'')+'. Testimoni ini jadi bukti klaim garansi, jadi tanpa testimoni garansi belum bisa kami proses 🙏\n\nKalau sudah upload, kabari kami ya 💕'}
 
-const tabs=[['dash','Dashboard'],['orders','Order'],['garansi','Garansi & Repeat'],['stok','Stok'],['akun','Akun'],['keluar','Pengeluaran'],['komplain','Komplain'],['sync','Impor manual']];
+const tabs=[['dash','Dashboard'],['orders','Order'],['garansi','Garansi & Repeat'],['cust','Customer'],['stok','Stok'],['akun','Akun'],['keluar','Pengeluaran'],['komplain','Komplain'],['sync','Impor manual']];
 function nav(){$('#nav').innerHTML=tabs.map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="go('${k}')">${l}</button>`).join('')}
 function go(k){tab=k;nav();render()}
-function render(){if(PROOFS.length)autoMatch();({dash,orders,garansi,stok,akun,keluar,komplain,sync})[tab]()}
+function render(){if(PROOFS.length)autoMatch();({dash,orders,garansi,cust,stok,akun,keluar,komplain,sync})[tab]()}
 
 function parseCSV(txt){
   const lines=txt.trim().split(/\r?\n/);if(lines.length<2)return[];
@@ -227,14 +227,22 @@ function mark(id){const o=D.orders.find(x=>x.id===id);o.done=new Date().toISOStr
 function setDrop(id){const o=D.orders.find(x=>x.id===id);o.drop=nowLocal();save();render()}
 function delO(id){if(!D.delArm||D.delArm!==id){D.delArm=id;setTimeout(()=>{D.delArm=null},3000);return}D.orders=D.orders.filter(x=>x.id!==id);D.delArm=null;save();render()}
 
+const fuStat=o=>{const e=(D.fu||{})[normP(o.hp)];return e&&e.ord===o.id?(e.s||''):''};
+function fuMark(k,st,ord,delay){D.fu=D.fu||{};D.fu[k]={...(D.fu[k]||{}),s:st,at:Date.now(),ord};save();setTimeout(()=>render(),delay?400:0)}
+function fuReset(k){const e=(D.fu||{})[k];if(e){e.s='';save()}render()}
+function fuNote(k){D.fu=D.fu||{};const e=D.fu[k]||{},v=prompt('Catatan untuk customer ini (mis. alasan tidak lanjut):',e.note||'');if(v===null)return;D.fu[k]={...e,note:v.trim()};save();render()}
 function garansi(){
   const pend=D.orders.filter(o=>!noG(o)&&o.drop&&!o.done&&testi(o).k==='wait').sort((a,b)=>a.drop.localeCompare(b.drop));
   const latest={};D.orders.forEach(o=>{if(isSvc(o))return;const k=normP(o.hp);if(!latest[k]||o.tgl>latest[k].tgl)latest[k]=o});
-  const rem=Object.values(latest).map(o=>({o,w:warr(o)})).filter(x=>{const d=vinfo(x.o).durD||Number(x.o.garansi)||30;return d<=1||x.w.left<=(d<=7?2:7)}).sort((a,b)=>a.w.left-b.w.left);
+  const all=Object.values(latest).map(o=>({o,w:warr(o),k:normP(o.hp),st:fuStat(o)})).filter(x=>{const d=vinfo(x.o).durD||Number(x.o.garansi)||30;return d<=1||x.w.left<=(d<=7?2:7)});
+  const todo=all.filter(x=>!x.st).sort((a,b)=>a.w.left-b.w.left),wait=all.filter(x=>x.st==='dihubungi').sort((a,b)=>((D.fu[b.k]||{}).at||0)-((D.fu[a.k]||{}).at||0)),skip=all.filter(x=>x.st==='tidak').length;
+  const wa=(x,t)=>`<a class="s" target="_blank" href="${waLink(x.o,remMsg(x.o))}" onclick="fuMark('${x.k}','dihubungi','${x.o.id}',1)">${t}</a>`;
   $('#app').innerHTML=`<div class="card"><h2>Menunggu testimoni (batas 24 jam)</h2><p class="mu" style="margin:0 0 8px">Pesan pengingat sudah terisi otomatis (ramah, plus penjelasan bahwa testimoni adalah bukti klaim garansi). Order non garansi tidak muncul di sini. Tinggal tekan Ingatkan WA lalu kirim di WhatsApp.</p><div class="sc"><table><tr><th>HP</th><th>Produk</th><th>Variasi</th><th>Di-drop</th><th>Sisa waktu</th><th></th></tr>
   ${pend.map(o=>`<tr><td>${esc(o.hp)}</td><td>${esc(o.produk)}</td><td>${esc(o.variasi)||'-'}</td><td>${fmtDT(o.drop)}</td><td><span class="tag wn">${testi(o).t}</span></td><td><a class="s" target="_blank" href="${waLink(o,testiMsg(o))}">Ingatkan WA</a> <button class="s" onclick="mark('${o.id}')">Sudah upload</button></td></tr>`).join('')||'<tr><td colspan="6" class="mu">Tidak ada customer yang sedang menunggu.</td></tr>'}</table></div></div>
-  <div class="card"><h2>Garansi habis atau hampir habis (potensi repeat order)</h2><p class="mu" style="margin:0 0 8px">Berdasarkan order terakhir tiap customer. Pengingat menyesuaikan durasi: paket 1 hari langsung muncul sejak akun dikirim (jam berakhir dihitung dari jam drop), paket 7 hari mulai H-2, paket lainnya mulai H-7 (atau sudah habis). Pesan sudah terisi otomatis: Netflix bisa diperpanjang di akun yang sama, produk lain lewat akun baru.</p><div class="sc"><table><tr><th>HP</th><th>Produk</th><th>Variasi</th><th>Berakhir</th><th>Status</th><th></th></tr>
-  ${rem.map(({o,w})=>`<tr><td>${esc(o.hp)}</td><td>${esc(o.produk)}</td><td>${esc(o.variasi)||'-'}</td><td>${fmtEnd(w)}</td><td><span class="tag ${w.exp?'er':'wn'}">${leftTxt(w)}</span></td><td><a class="s" target="_blank" href="${waLink(o,remMsg(o))}">Ingatkan perpanjang</a></td></tr>`).join('')||'<tr><td colspan="6" class="mu">Belum ada yang perlu diingatkan.</td></tr>'}</table></div></div>`;
+  <div class="card"><h2>Perlu follow up (${todo.length})</h2><p class="mu" style="margin:0 0 8px">Berdasarkan order terakhir tiap customer. Pengingat menyesuaikan durasi: paket 1 hari langsung muncul sejak akun dikirim, paket 7 hari mulai H-2, paket lainnya mulai H-7 (atau sudah habis). Begitu kamu tekan <b>Ingatkan perpanjang</b>, customer pindah ke daftar "Sudah dihubungi". Kalau customer menolak atau tidak membalas, tekan <b>Tidak lanjut</b>; datanya tetap tersimpan di tab Customer.${skip?' ('+skip+' customer sudah ditandai tidak lanjut.)':''}</p><div class="sc"><table><tr><th>HP</th><th>Produk</th><th>Variasi</th><th>Berakhir</th><th>Status</th><th></th></tr>
+  ${todo.map(x=>`<tr><td>${esc(x.o.hp)}</td><td>${esc(x.o.produk)}</td><td>${esc(x.o.variasi)||'-'}</td><td>${fmtEnd(x.w)}</td><td><span class="tag ${x.w.exp?'er':'wn'}">${leftTxt(x.w)}</span></td><td>${wa(x,'Ingatkan perpanjang')} <button class="s" onclick="fuMark('${x.k}','tidak','${x.o.id}')">Tidak lanjut</button></td></tr>`).join('')||'<tr><td colspan="6" class="mu">Semua sudah di-follow up. 🎉</td></tr>'}</table></div></div>
+  <div class="card"><h2>Sudah dihubungi, menunggu balasan (${wait.length})</h2><p class="mu" style="margin:0 0 8px">Kalau customer order lagi, namanya otomatis hilang dari daftar ini.</p><div class="sc"><table><tr><th>HP</th><th>Produk</th><th>Variasi</th><th>Dihubungi</th><th></th></tr>
+  ${wait.map(x=>{const at=(D.fu[x.k]||{}).at||0,dd=Math.floor((Date.now()-at)/864e5);return`<tr><td>${esc(x.o.hp)}</td><td>${esc(x.o.produk)}</td><td>${esc(x.o.variasi)||'-'}</td><td>${fmtDT(at)}<br><span class="tag ${dd>=3?'wn':'ok'}">${dd<1?'hari ini':dd+' hari lalu'}</span></td><td>${wa(x,'Kirim ulang')} <button class="s" onclick="fuMark('${x.k}','tidak','${x.o.id}')">Tidak lanjut</button> <button class="s" onclick="fuReset('${x.k}')">Kembalikan</button></td></tr>`}).join('')||'<tr><td colspan="5" class="mu">Belum ada.</td></tr>'}</table></div></div>`;
 }
 
 const normT=t=>{t=String(t||'').trim();const m=t.match(/(\d)\s*(?:u|user)\b/i);return m?m[1]+'U':t};
@@ -278,6 +286,37 @@ function stockRows(){
       modal:lq?lc/lq:null,modalLast:lots.length?lots[lots.length-1].modal:null}});
 }
 const sname=s=>s.nama+(s.variasi?' · '+s.variasi:'')+(s.dur?' · '+dlabel(s.dur):'');
+
+let CU={q:'',p:'',s:''};
+function cuFilter(k,v){CU[k]=v;cust()}
+function custData(){const m={};D.orders.forEach(o=>{const k=normP(o.hp)||'?',c=m[k]||(m[k]={k,hp:p0(o.hp),n:0,tot:0,first:o.tgl,last:o.tgl,prods:{},acc:null,ords:[]});
+  c.n++;c.tot+=tot(o);if(o.tgl<c.first)c.first=o.tgl;if(o.tgl>c.last)c.last=o.tgl;const pr=c.prods[o.produk]=c.prods[o.produk]||{n:0,last:''};pr.n++;if(o.tgl>pr.last)pr.last=o.tgl;
+  c.ords.push(o);if(!isSvc(o)&&(!c.acc||o.tgl>c.acc.tgl))c.acc=o});return Object.values(m)}
+const prodTxt=c=>Object.entries(c.prods).sort((a,b)=>b[1].n-a[1].n||b[1].last.localeCompare(a[1].last)).map(([p,x])=>p+' ×'+x.n).join(', ');
+function custSt(c){if(!c.acc)return{t:'Layanan',c:'ok',k:'svc'};if(!warr(c.acc).exp)return{t:'Aktif',c:'ok',k:'aktif'};
+  const x=fuStat(c.acc);return x==='tidak'?{t:'Tidak lanjut',c:'er',k:'tidak'}:x==='dihubungi'?{t:'Sudah dihubungi',c:'wn',k:'fu'}:{t:'Perlu follow up',c:'er',k:'todo'}}
+function custRows(){const q=CU.q.toLowerCase().trim();return custData().filter(c=>(!q||(c.hp+' '+prodTxt(c)+' '+((D.fu||{})[c.k]||{}).note).toLowerCase().includes(q))&&(!CU.p||c.prods[CU.p])&&(!CU.s||custSt(c).k===CU.s)).sort((a,b)=>b.last.localeCompare(a.last))}
+function loadXLSX(){return new Promise((res,rej)=>{if(window.XLSX)return res();const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';sc.onload=res;sc.onerror=rej;document.head.appendChild(sc)})}
+function dlCSV(name,rows){const h=Object.keys(rows[0]||{}),q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
+  const t='\ufeff'+[h.map(q).join(','),...rows.map(r=>h.map(k=>q(k==='No HP'?'="'+r[k]+'"':r[k])).join(','))].join('\r\n'),a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download=name;a.click()}
+async function exportCust(){const R=custRows();if(!R.length){alert('Tidak ada customer untuk diekspor.');return}
+  const A=R.map(c=>({'No HP':c.hp,'Jumlah order':c.n,'Total belanja':c.tot,'Order pertama':c.first,'Order terakhir':c.last,'Produk langganan':prodTxt(c),'Status':custSt(c).t,'Catatan':((D.fu||{})[c.k]||{}).note||''}));
+  const B=R.flatMap(c=>c.ords.map(o=>({'Tanggal':o.tgl,'No HP':c.hp,'Produk':o.produk,'Variasi':o.variasi||'','Jumlah':o.qty,'Harga satuan':o.harga,'Total':tot(o)}))).sort((a,b)=>b.Tanggal.localeCompare(a.Tanggal));
+  const nm='customer-pickora-'+today();
+  try{await loadXLSX();const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(A),'Customer');XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(B),'Riwayat order');XLSX.writeFile(wb,nm+'.xlsx')}
+  catch(e){alert('Library Excel gagal dimuat (perlu internet). File diunduh sebagai CSV yang bisa dibuka di Excel.');dlCSV(nm+'.csv',A)}}
+function cust(){const all=custData(),R=custRows(),prods=[...new Set(D.orders.map(o=>o.produk))].sort();
+  const sel=(k,opts,lab)=>`<label>${lab}<select onchange="cuFilter('${k}',this.value)">${opts.map(([v,t])=>`<option value="${esc(v)}" ${CU[k]===v?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`;
+  const cnt=k=>all.filter(c=>custSt(c).k===k).length;
+  $('#app').innerHTML=`<div class="grid">${kp('Total customer',all.length)}${kp('Pernah repeat order',all.filter(c=>c.n>1).length)}${kp('Aktif sekarang',cnt('aktif'))}${kp('Perlu follow up',cnt('todo'))}</div>
+  <div class="card"><h2>Data customer (${R.length})</h2><p class="mu" style="margin:0 0 8px">Rekap semua customer dari data order, termasuk yang sudah ditandai tidak lanjut. Kolom Langganan menunjukkan produk yang paling sering dibeli.</p>
+  <label>Cari (no HP, produk, catatan)<input value="${esc(CU.q)}" onchange="cuFilter('q',this.value)"></label>
+  ${sel('p',[['','Semua produk'],...prods.map(x=>[x,x])],'Pernah beli produk')}${sel('s',[['','Semua status'],['aktif','Aktif'],['todo','Perlu follow up'],['fu','Sudah dihubungi'],['tidak','Tidak lanjut'],['svc','Layanan (topup/joki)']],'Status')}
+  <button class="b" onclick="exportCust()">Unduh Excel (.xlsx)</button>
+  <div class="sc" style="margin-top:10px"><table><tr><th>No HP</th><th>Order</th><th>Total belanja</th><th>Terakhir</th><th>Langganan</th><th>Status</th><th>Catatan</th><th></th></tr>
+  ${R.map(c=>{const st=custSt(c),n=((D.fu||{})[c.k]||{}).note||'';return`<tr><td><a href="https://wa.me/${c.k}" target="_blank">${esc(c.hp)}</a></td><td>${c.n}</td><td>${rp(c.tot)}</td><td>${fmtD(c.last)}</td><td>${esc(prodTxt(c))}</td><td><span class="tag ${st.c}">${st.t}</span></td><td>${esc(n)||'-'}</td><td><button class="s" onclick="fuNote('${c.k}')">Catatan</button></td></tr>`}).join('')||'<tr><td colspan="8" class="mu">Belum ada customer yang cocok.</td></tr>'}</table></div>
+  <p class="mu" style="margin:8px 0 0;font-size:12px">File Excel berisi dua sheet: Customer (ringkasan, mengikuti filter yang aktif) dan Riwayat order. Kalau library Excel tidak bisa dimuat, file diunduh sebagai CSV.</p></div>`}
 function stok(){
   const pn=[...new Set([...D.orders.map(o=>o.produk),...D.stock.map(x=>x.nama)])],vn=[...new Set(['1U','2U',...D.orders.map(o=>vk(o)),...D.stock.map(x=>normT(x.variasi))].filter(Boolean))],dn=[...new Set(['1 hari','7 hari','1 bulan',...D.orders.map(o=>vinfo(o).dur),...D.stock.map(x=>dlabel(x.dur))].filter(Boolean))];
   const rows=stockRows().sort((a,b)=>sname(a).localeCompare(sname(b),undefined,{numeric:true}));
@@ -300,7 +339,7 @@ function addStock(e){e.preventDefault();const f=new FormData(e.target),n=f.get('
   if(f.get('modal')!=='')x.lots.push({tgl:today(),qty:q,modal:+f.get('modal')});save();stok()}
 
 
-let AK={q:'',p:'',j:'',s:'',e:null};const AKSHOW=new Set();
+let AK={q:'',p:'',j:'',s:'',e:null,dp:'',mk:'1'};const AKSHOW=new Set();
 function akSt(a){if(a.jenis==='sharing'){const sl=a.sl||[],n=sl.length,u=sl.filter(x=>x.u).length;return n&&u>=n?{t:'Penuh',c:'er',avail:false,u,n}:{t:'Slot kosong '+(n-u)+'/'+n,c:u?'wn':'ok',avail:true,u,n}}return a.sold?{t:'Terjual',c:'er',avail:false}:{t:'Tersedia',c:'ok',avail:true}}
 function akFilter(k,v){AK[k]=v;akun()}
 function akMut(id,fn){const a=(D.akun||[]).find(x=>x.id===id);if(a){fn(a);save();akun()}}
@@ -314,6 +353,12 @@ function akPw(id){AKSHOW.has(id)?AKSHOW.delete(id):AKSHOW.add(id);akun()}
 function akCopy(id,f,b){const a=D.akun.find(x=>x.id===id);if(!a)return;const v=f==='pw'?a.pw:a.email,t=b.textContent;
   const ok=()=>{b.textContent='✓';setTimeout(()=>b.textContent=t,1200)};
   if(navigator.clipboard)navigator.clipboard.writeText(v).then(ok,()=>prompt('Salin manual:',v));else prompt('Salin manual:',v)}
+const akAvail=pr=>(D.akun||[]).filter(a=>a.produk===pr&&akSt(a).avail).sort((a,b)=>((b.sl||[]).some(x=>x.u)-(a.sl||[]).some(x=>x.u))||String(a.tgl).localeCompare(String(b.tgl)));
+function akDrop(withPw,btn){const a=akAvail(AK.dp)[0];if(!a){alert('Tidak ada akun tersedia untuk produk ini.');return}
+  const txt=withPw?'Email: '+a.email+'\nPassword: '+a.pw:a.email,t=btn.textContent;
+  const done=()=>{btn.textContent='✓ Tersalin';setTimeout(()=>{if(btn.isConnected)btn.textContent=t},1500);
+    if(AK.mk==='1'){if(a.jenis==='sharing'){const i=a.sl.findIndex(x=>!x.u),k=prompt('Akun disalin. Slot '+(i+1)+' dipakai siapa? (opsional, mis. no HP). Batal = jangan tandai.','');if(k!==null){a.sl[i].u=1;a.sl[i].ket=k.trim();save();akun()}}else{a.sold=true;save();akun()}}};
+  if(navigator.clipboard)navigator.clipboard.writeText(txt).then(done,()=>{prompt('Salin manual:',txt);done()});else{prompt('Salin manual:',txt);done()}}
 function akEdit(id){AK.e=id;akun();window.scrollTo(0,0)}
 function akCancel(){AK.e=null;akun()}
 function akDel(id){const a=D.akun.find(x=>x.id===id);if(a&&confirm('Hapus akun '+a.email+'?')){D.akun=D.akun.filter(x=>x.id!==id);save();akun()}}
@@ -333,8 +378,15 @@ function akun(){const L=D.akun=D.akun||[],e=AK.e?L.find(a=>a.id===AK.e):null,v=(
     .sort((a,b)=>(akSt(b).avail-akSt(a).avail)||String(b.tgl).localeCompare(String(a.tgl)));
   const pAv=L.filter(a=>a.jenis!=='sharing'&&akSt(a).avail).length,sh=L.filter(a=>a.jenis==='sharing'),shAv=sh.filter(a=>akSt(a).avail).length,slK=sh.reduce((t,a)=>t+(a.sl||[]).filter(x=>!x.u).length,0),done=L.filter(a=>!akSt(a).avail).length;
   const sel=(k,opts,lab)=>`<label>${lab}<select onchange="akFilter('${k}',this.value)">${opts.map(([val,t])=>`<option value="${esc(val)}" ${AK[k]===val?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`;
+  const avp=[...new Set(L.filter(a=>akSt(a).avail).map(a=>a.produk))];if(!avp.includes(AK.dp))AK.dp=avp[0]||'';
+  const nx=akAvail(AK.dp),n1=nx[0],nxl=n1?(n1.jenis==='sharing'?'Sharing, slot '+(n1.sl.findIndex(x=>!x.u)+1)+' kosong':'Private'):'';
   const jn=v('jenis','private');
   $('#app').innerHTML=`<div class="grid">${kp('Total akun',L.length)}${kp('Private tersedia',pAv)}${kp('Sharing ada slot',shAv+' akun · '+slK+' slot')}${kp('Terjual / penuh',done)}</div>
+  ${avp.length?`<div class="card"><h2>Drop ke customer</h2><label>Produk<select onchange="AK.dp=this.value;akun()">${avp.map(x=>`<option value="${esc(x)}" ${AK.dp===x?'selected':''}>${esc(x)} (${akAvail(x).length} akun)</option>`).join('')}</select></label>
+  <p class="akr" style="margin:6px 0">Berikutnya: <b>${esc(n1.email)}</b> <span class="mu">(${nxl})</span></p>
+  <label>Setelah disalin<select onchange="AK.mk=this.value"><option value="1" ${AK.mk==='1'?'selected':''}>Langsung tandai terpakai/terjual</option><option value="0" ${AK.mk==='0'?'selected':''}>Jangan tandai</option></select></label>
+  <div class="aka"><button class="b" onclick="akDrop(0,this)">Salin email</button><button class="s" onclick="akDrop(1,this)">Salin email + password</button></div>
+  <p class="mu" style="margin:8px 0 0;font-size:12px">Akun diambil dari yang paling lama dibeli. Untuk sharing, akun yang slotnya sudah terisi dipakai lebih dulu supaya cepat penuh.</p></div>`:''}
   <div class="card"><h2>${e?'Edit akun':'Tambah akun'}</h2><form onsubmit="saveAkun(event)">
   <datalist id="dlap">${prods.map(x=>`<option value="${esc(x)}">`).join('')}</datalist><datalist id="dlas">${sups.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
   <label>Produk<input name="produk" list="dlap" value="${esc(v('produk'))}" placeholder="mis. Netflix 1U" required></label>
@@ -473,8 +525,8 @@ function dash(){
     if(months.length>=2){const a=mr(months.at(-1)),b=mr(months.at(-2));if(b>0){const g=(a-b)/b*100;I.push([g<0?'w':'',`Omzet ${months.at(-1)} ${g>=0?'naik':'turun'} ${Math.abs(g).toFixed(0)}% dibanding bulan sebelumnya.`])}}
     if(top.length)I.push(['',`${top[0][0]} menyumbang ${(top[0][1]/rev*100).toFixed(0)}% omzet. ${top[0][1]/rev>.6?'Ketergantungan tinggi pada satu produk, pertimbangkan diversifikasi.':'Sebaran produk cukup sehat.'}`]);
     I.push([nc&&rc/nc<.2?'w':'',`Repeat rate ${nc?(rc/nc*100).toFixed(0):0}% (${rc} dari ${nc} customer). Customer lama biasanya lebih murah didapat daripada customer baru.`]);
-    const exn=Object.values((()=>{const l={};O.forEach(o=>{if(isSvc(o))return;const k=normP(o.hp);if(!l[k]||o.tgl>l[k].tgl)l[k]=o});return l})()).filter(o=>warr(o).exp).length;
-    if(exn)I.push(['w',`${exn} customer garansinya sudah habis dan belum order lagi. Buka tab Garansi & Repeat untuk kirim penawaran.`]);
+    const exn=Object.values((()=>{const l={};O.forEach(o=>{if(isSvc(o))return;const k=normP(o.hp);if(!l[k]||o.tgl>l[k].tgl)l[k]=o});return l})()).filter(o=>warr(o).exp&&!fuStat(o)).length;
+    if(exn)I.push(['w',`${exn} customer garansinya sudah habis dan belum di-follow up. Buka tab Garansi & Repeat untuk kirim penawaran.`]);
     const wd=O.filter(o=>o.drop&&!noG(o)),ok=wd.filter(o=>o.done).length;
     if(wd.length)I.push([ok/wd.length<.7?'w':'',`${(ok/wd.length*100).toFixed(0)}% customer sudah upload testimoni.`]);
     const low=stockRows().filter(s=>s.sisa!=null&&s.sisa<=s.min);
@@ -516,7 +568,7 @@ let fx=null,usr=null,tmr=null,PROOFS=[],CLAIMS=[];
 const isAdm=async u=>!!u&&(await sha((u.email||'').toLowerCase()))===ADM_H;
 function stat(t){const e=$('#sv');if(e)e.textContent=t}
 function cloudSave(){if(!fx||!usr)return;clearTimeout(tmr);tmr=setTimeout(async()=>{try{const{q,delArm,api,...d}=D;await fx.setDoc(fx.doc(fx.db,'rekap','main'),{...d,u:Date.now()});stat('Tersimpan di cloud ✓')}catch(e){stat('Gagal simpan: '+e.message)}},800)}
-async function cloudLoad(){try{const s=await fx.getDoc(fx.doc(fx.db,'rekap','main'));if(s.exists())D=Object.assign({orders:[],exp:[],stock:[],comp:[],akun:[],seen:{}},s.data());else if(D.orders.length||D.exp.length)cloudSave()}catch(e){stat('Gagal ambil data: '+e.message)}}
+async function cloudLoad(){try{const s=await fx.getDoc(fx.doc(fx.db,'rekap','main'));if(s.exists())D=Object.assign({orders:[],exp:[],stock:[],comp:[],akun:[],fu:{},seen:{}},s.data());else if(D.orders.length||D.exp.length)cloudSave()}catch(e){stat('Gagal ambil data: '+e.message)}}
 function autoMatch(){D.seen=D.seen||{};let n=0;PROOFS.forEach(p=>{if(D.seen[p.id])return;const o=D.orders.filter(o=>p0(o.hp)===p.w&&!o.done).sort((a,b)=>b.tgl.localeCompare(a.tgl))[0];if(o){o.done=new Date(p.t).toISOString();D.seen[p.id]=1;n++}});if(n){save();stat(n+' testimoni dari web Pickora tersinkron ✓')}}
 function listen(){
   fx.onSnapshot(fx.collection(fx.db,'proofs'),s=>{PROOFS=s.docs.map(d=>({id:d.id,...d.data()}));autoMatch();if(['dash','garansi','komplain'].includes(tab))render()},e=>stat('Gagal baca testimoni: '+e.code));
