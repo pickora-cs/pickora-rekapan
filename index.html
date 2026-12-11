@@ -158,7 +158,7 @@ function orders(){
   <datalist id="dlop">${[...new Set(D.orders.map(o=>o.produk))].map(x=>`<option value="${esc(x)}">`).join('')}</datalist><datalist id="dlov">${[...new Set(['1U','2U',...D.orders.map(o=>vk(o))].filter(Boolean))].map(x=>`<option value="${esc(x)}">`).join('')}</datalist><datalist id="dld">${[...new Set(['1 hari','7 hari','1 bulan',...D.orders.map(o=>vinfo(o).dur)].filter(Boolean))].map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
   <label>Tanggal beli<input type="date" name="tgl" value="${today()}" required></label>
   <label>Kategori<select name="kat" onchange="this.dataset.m=1;katForm(this.form)"><option value="akun">Akun premium (ada masa aktif)</option><option value="layanan">Topup game / Joki (tanpa masa aktif)</option></select></label>
-  <label>Produk<input name="produk" list="dlop" required onchange="sugForm(this.form)"></label>
+  <label>Produk<input name="produk" list="dlop" required onchange="sugForm(this.form)"><small id="phint" class="mu"></small></label>
   <label><span class="lt">Tipe akun</span><input name="vt" list="dlov" placeholder="mis. 1U, 2U" onchange="sugForm(this.form)"></label>
   <label><span class="lt">Durasi</span><input name="dur" list="dld" placeholder="mis. 1 hari, 7 hari, 1 bulan" onchange="sugForm(this.form)"></label>
   <label>Jenis order<select name="tipe" onchange="this.dataset.m=1"><option value="garansi">Garansi</option><option value="non">Non garansi</option></select></label>
@@ -168,6 +168,7 @@ function orders(){
   <label>Garansi / masa aktif (hari)<input type="number" name="garansi" min="0" value="30" required oninput="this.dataset.m=1"></label>
   <label>Jam akun di-drop<input type="datetime-local" name="drop"></label>
   <button class="b">Simpan order</button></form></div>
+  ${prodTool()}
   <div class="card"><h2>Upload file order (CSV)</h2>
   <p class="mu" style="margin:0 0 8px">Baris pertama berisi judul kolom: <code>tanggal, produk, tipe, durasi, jumlah, harga, hp, garansi, drop, jenis, kategori</code>. Untuk topup/joki, isi <code>tipe</code> dengan varian produk dan <code>durasi</code> (atau <code>sub produk</code>) dengan sub produk, kategori diisi <code>topup</code>/<code>joki</code> (terdeteksi otomatis dari nama produk kalau kosong). Kolom tipe, durasi, drop, jenis, dan kategori boleh kosong. Jenis diisi <code>garansi</code> atau <code>non garansi</code>; kosong dianggap garansi, kecuali durasi 1 hari. Garansi kosong otomatis mengikuti durasi. Dari Excel, simpan sebagai CSV dulu.</p>
   <input type="file" accept=".csv,.txt" onchange="upCSV(this)"></div>
@@ -183,7 +184,7 @@ function katForm(f){const L=f.kat.value==='layanan',lt=x=>x.parentNode.querySele
   lt(f.dur).textContent=L?'Sub produk':'Durasi';f.dur.placeholder=L?'mis. 86 Diamond, Paket Speaking':'mis. 1 hari, 7 hari, 1 bulan';
   [f.garansi,f.drop,f.tipe].forEach(x=>x.parentNode.style.display=L?'none':'');
   if(L){f.garansi.value=0;f.tipe.value='non';f.drop.value=''}else{f.garansi.value=30;f.tipe.value='garansi';delete f.garansi.dataset.m;delete f.tipe.dataset.m}}
-function sugForm(f){const n=f.produk.value.trim();
+function sugForm(f){prodHint(f);const n=f.produk.value.trim();
   if(n&&!f.kat.dataset.m&&SVC_RE.test(n)!==(f.kat.value==='layanan')){f.kat.value=SVC_RE.test(n)?'layanan':'akun';katForm(f)}
   const L=f.kat.value==='layanan',vt=normT(f.vt.value),dtxt=f.dur.value.trim(),dd=L?0:parseDurD(dtxt),dk=dd||dtxt.toLowerCase();
   if(dd&&!L){if(!f.garansi.dataset.m)f.garansi.value=dd;if(!f.tipe.dataset.m)f.tipe.value=dd<=1?'non':'garansi'}
@@ -193,9 +194,9 @@ function sugForm(f){const n=f.produk.value.trim();
   if(t)t.textContent='Harga terakhir '+rp(l.harga)+' ('+fmtD(l.tgl)+'), sesuaikan kalau berubah';
   if(!h.dataset.m)h.value=l.harga}
 function addOrder(e){e.preventDefault();const f=new FormData(e.target),svc=f.get('kat')==='layanan';
-  const n=mkOrd({tgl:f.get('tgl'),produk:f.get('produk').trim(),kat:svc?'layanan':'akun',vt:f.get('vt')||'',durT:f.get('dur')||'',jenisT:f.get('tipe')==='non'?'non':'garansi',qty:+f.get('qty'),harga:+f.get('harga'),hp:f.get('hp').trim(),garansi:+f.get('garansi'),drop:f.get('drop')||''});
-  dupGo([n],l=>{D.orders.push(...l);save();orders()})}
-function upCSV(i){const r=new FileReader();r.onload=()=>{const n=parseCSV(r.result);dupGo(n,l=>{D.orders.push(...l);save();alert(l.length+' order berhasil diimpor.');orders()});i.value=''};if(i.files[0])r.readAsText(i.files[0])}
+  prodAsk(f.get('produk'),nm=>{const n=mkOrd({tgl:f.get('tgl'),produk:nm,kat:svc?'layanan':'akun',vt:f.get('vt')||'',durT:f.get('dur')||'',jenisT:f.get('tipe')==='non'?'non':'garansi',qty:+f.get('qty'),harga:+f.get('harga'),hp:f.get('hp').trim(),garansi:+f.get('garansi'),drop:f.get('drop')||''});
+    dupGo([n],l=>{D.orders.push(...l);save();orders()})})}
+function upCSV(i){const r=new FileReader();r.onload=()=>{const n=parseCSV(r.result);prodFixList(n,()=>dupGo(n,l=>{D.orders.push(...l);save();alert(l.length+' order berhasil diimpor.');orders()}));i.value=''};if(i.files[0])r.readAsText(i.files[0])}
 let PV=[];
 const BLN=['jan','feb','mar','apr','mei','jun','jul','ag','sep','okt','nov','des'];
 function pDate(s){let m;const z=n=>String(n).padStart(2,'0');
@@ -225,7 +226,7 @@ function parseWA(t){
 }
 function showPV(){PV=parseWA($('#wa').value);
   $('#pv').innerHTML=PV.length?`<div class="sc" style="margin-top:10px"><table><tr><th>Tanggal</th><th>Produk</th><th>Variasi</th><th>Jenis</th><th>Qty</th><th>Harga</th><th>HP</th><th>Garansi</th><th>Drop</th></tr>${PV.map(o=>`<tr><td>${fmtD(o.tgl)}</td><td>${esc(o.produk)||'<span class="tag er">kosong</span>'}</td><td>${esc(o.variasi)||'-'}</td><td><span class="tag ${o.tipe==='non'?'wn':'ok'}">${o.kat==='layanan'?'Layanan':o.tipe==='non'?'Non garansi':'Garansi'}</span></td><td>${o.qty}</td><td>${o.harga?rp(o.harga):'<span class="tag er">kosong</span>'}</td><td>${esc(o.hp)||'<span class="tag er">kosong</span>'}</td><td>${o.kat==='layanan'?'-':o.garansi?o.garansi+' hari':'<span class="tag wn">0 hari</span>'}</td><td>${o.drop?fmtDT(o.drop):'-'}</td></tr>`).join('')}</table></div><p class="mu" style="margin:8px 0">Cek dulu hasilnya. Kalau ada yang salah atau kosong, perbaiki teksnya lalu klik Baca teks lagi.</p><button class="b" onclick="savePV()">Simpan ${PV.length} order</button>`:'<p class="mu" style="margin-top:10px">Tidak ada order terbaca. Pastikan tiap data ditulis dengan format <code>Nama: isi</code>, misalnya <code>Produk: Netflix</code>.</p>'}
-function savePV(){dupGo(PV,l=>{D.orders.push(...l);PV=[];save();orders()})}
+function savePV(){prodFixList(PV,()=>dupGo(PV,l=>{D.orders.push(...l);PV=[];save();orders()}))}
 function mark(id){const o=D.orders.find(x=>x.id===id);o.done=new Date().toISOString();save();render()}
 function setDrop(id){const o=D.orders.find(x=>x.id===id);o.drop=nowLocal();save();render()}
 function delO(id){if(!D.delArm||D.delArm!==id){D.delArm=id;setTimeout(()=>{D.delArm=null},3000);return}D.orders=D.orders.filter(x=>x.id!==id);D.delArm=null;save();render()}
@@ -806,6 +807,41 @@ function dupGo(list,commit){const seen=new Set(D.orders.map(dupKey)),dup=[],ok=[
     dupModal('Order ini kembar',`<p style="margin:0 0 8px">Nomor HP, tanggal order, produk, variasi, dan jam drop sama dengan order yang sudah tercatat:</p><div class="ins wn">${ln(x)}<br><small>${x.qty} × ${rp(x.harga)}</small></div><p class="mu" style="margin:8px 0 0">Order yang baru kamu isi: ${list[0].qty} × ${rp(list[0].harga)}. Tetap input akan membuat dua order terpisah.</p>`,[['Tetap input',()=>commit(list),'b'],['Batal input',()=>{}]]);return}
   dupModal('Ada order kembar',`<p style="margin:0 0 8px">${dup.length} dari ${list.length} order sama persis (HP, tanggal, produk, variasi, jam drop) dengan order yang sudah ada atau sesama baris di sini:</p>${dup.slice(0,6).map(o=>`<div class="ins wn">${ln(o)}</div>`).join('')}${dup.length>6?`<p class="mu" style="margin:6px 0 0">dan ${dup.length-6} lainnya</p>`:''}`,
     [['Tetap input semua ('+list.length+')',()=>commit(list)],...(ok.length?[['Input tanpa kembaran ('+ok.length+')',()=>commit(ok),'b']]:[]),['Batal',()=>{}]])}
+/* ===== SERAGAMKAN NAMA PRODUK ===== */
+const pkey=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+function lev(a,b){const m=a.length,n=b.length;let p=[...Array(n+1).keys()];for(let i=1;i<=m;i++){const c=[i];for(let j=1;j<=n;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[n]}
+const isNear=(a,b)=>{const ml=Math.min(a.length,b.length);return a!==b&&ml>=4&&lev(a,b)<=(ml>=8?2:1)};
+function prodCount(){const m=new Map(),add=n=>{n=String(n||'').trim();if(n)m.set(n,{n:(m.get(n)||{n:0}).n+1})};D.orders.forEach(o=>add(o.produk));D.stock.forEach(x=>add(x.nama));(D.akun||[]).forEach(a=>add(a.produk));(D.sp||[]).forEach(e=>add(e.produk));return m}
+function canon(){const by={};prodCount().forEach((v,n)=>{(by[pkey(n)]=by[pkey(n)]||[]).push([n,v.n])});const out={};Object.keys(by).forEach(k=>{by[k].sort((a,b)=>b[1]-a[1]||(/[A-Z]/.test(b[0])-/[A-Z]/.test(a[0])));out[k]={name:by[k][0][0],n:by[k].reduce((a,x)=>a+x[1],0)}});return out}
+function nameCheck(raw){const n=String(raw||'').replace(/\s+/g,' ').trim(),k=pkey(n);if(!k)return{n,kind:'ok'};const C=canon();
+  if(C[k])return{n:C[k].name,kind:C[k].name===n?'ok':'case'};
+  let b=null;Object.keys(C).forEach(ck=>{if(isNear(ck,k)){const d=lev(ck,k);if(!b||d<b.d||(d===b.d&&C[ck].n>C[b.k].n))b={k:ck,d}}});
+  return b?{n,kind:'near',to:C[b.k].name}:{n,kind:'new'}}
+function prodAsk(raw,cont){const c=nameCheck(raw);if(c.kind!=='near'){cont(c.n);return}
+  dupModal('Nama produk mirip',`<p style="margin:0">Kamu mengetik <b>${esc(c.n)}</b>, padahal sudah ada produk bernama <b>${esc(c.to)}</b>. Pakai nama yang sudah ada supaya laporan tidak terpecah?</p>`,[['Pakai '+esc(c.to),()=>cont(c.to),'b'],['Tetap '+esc(c.n),()=>cont(c.n)],['Batal',()=>{}]])}
+function prodHint(f){const el=document.getElementById('phint');if(!el)return;const c=nameCheck(f.produk.value);if(c.kind==='case'){f.produk.value=c.n;el.innerHTML='';return}
+  el.innerHTML=c.kind==='near'?`Mirip <b>${esc(c.to)}</b>. <button type="button" class="s" onclick="prodUse('${ue(c.to)}')">Pakai ${esc(c.to)}</button>`:''}
+function prodUse(u){const i=document.querySelector('#app form input[name=produk]');if(i){i.value=decodeURIComponent(u);sugForm(i.form)}}
+function prodFixList(list,cont){const C=canon(),bc={};list.forEach(o=>{o.produk=String(o.produk||'').replace(/\s+/g,' ').trim();const k=pkey(o.produk);if(!k||C[k])return;const b=bc[k]=bc[k]||{};b[o.produk]=(b[o.produk]||0)+1});
+  const bm={};Object.keys(bc).forEach(k=>{bm[k]=Object.entries(bc[k]).sort((a,b)=>b[1]-a[1])[0][0]});const near={};
+  list.forEach(o=>{const k=pkey(o.produk);if(!k)return;if(C[k]){o.produk=C[k].name;return}o.produk=bm[k]||o.produk;const c=nameCheck(o.produk);if(c.kind==='near')near[o.produk]=c.to});
+  const ks=Object.keys(near);if(!ks.length){cont();return}
+  dupModal('Nama produk mirip',`<p style="margin:0 0 8px">${ks.length} nama produk mirip dengan produk yang sudah ada:</p>${ks.map(a=>`<div class="ins">${esc(a)} → <b>${esc(near[a])}</b></div>`).join('')}`,[['Perbaiki semua',()=>{list.forEach(o=>{if(near[o.produk])o.produk=near[o.produk]});cont()},'b'],['Biarkan apa adanya',()=>cont()],['Batal',()=>{}]])}
+function renameProd(a,b){if(a===b)return;spL();const old=spGroups().filter(g=>g.produk===a).map(g=>[g.k,g.vt,g.dur]);
+  D.orders.forEach(o=>{if(o.produk===a)o.produk=b});D.stock.forEach(x=>{if(x.nama===a)x.nama=b});(D.akun||[]).forEach(x=>{if(x.produk===a)x.produk=b});D.sp.forEach(x=>{if(x.produk===a)x.produk=b});
+  old.forEach(([k,vt,dur])=>{const nk=SPK(b,vt,dur);if(D.pasar[k]&&!D.pasar[nk])D.pasar[nk]=D.pasar[k];if(nk!==k)delete D.pasar[k]});CALC.g=''}
+function prodDedupe(){spL();const seen={};D.stock=D.stock.filter(x=>{const k=skey3(x.nama,x.variasi,x.dur),f=seen[k];if(!f){seen[k]=x;return true}f.masuk=(f.masuk||0)+(x.masuk||0);f.min=Math.max(f.min||0,x.min||0);f.lots=[...(f.lots||[]),...(x.lots||[])].sort((a,b)=>String(a.tgl).localeCompare(String(b.tgl)));return false});
+  const s2={};D.sp=[...D.sp].sort((a,b)=>(b.upd||0)-(a.upd||0)).filter(e=>{const k=String(e.sup).toLowerCase().trim()+'|'+SPK(e.produk,e.vt,e.dur);if(s2[k])return false;s2[k]=1;return true})}
+function prodClusters(){const m=prodCount(),ns=[...m.keys()],ks=ns.map(pkey),par=ns.map((_,i)=>i),fd=i=>par[i]===i?i:(par[i]=fd(par[i]));
+  for(let i=0;i<ns.length;i++)for(let j=i+1;j<ns.length;j++)if(ks[i]===ks[j]||isNear(ks[i],ks[j]))par[fd(i)]=fd(j);
+  const g={};ns.forEach((n,i)=>{(g[fd(i)]=g[fd(i)]||[]).push([n,m.get(n).n])});return Object.values(g).filter(x=>x.length>1).map(x=>x.sort((a,b)=>b[1]-a[1]))}
+function prodMergeTo(u,l){const to=decodeURIComponent(u),from=decodeURIComponent(l).split('\n').filter(x=>x!==to);if(!confirm('Ganti '+from.length+' nama menjadi "'+to+'"? Semua order, stok, akun, dan harga supplier dengan nama itu ikut diganti.'))return;from.forEach(f=>renameProd(f,to));prodDedupe();save();orders()}
+function prodRename(u){const a=decodeURIComponent(u),b=prompt('Ganti nama "'+a+'" menjadi:',a);if(b===null)return;const t=b.replace(/\s+/g,' ').trim();if(!t||t===a)return;renameProd(a,t);prodDedupe();save();orders()}
+function prodTool(){const cl=prodClusters(),all=[...prodCount().entries()].sort((a,b)=>a[0].localeCompare(b[0],undefined,{numeric:true}));
+  return`<details class="card" ${cl.length?'open':''}><summary style="cursor:pointer;font-weight:600">Rapikan nama produk ${cl.length?`<span class="tag wn">${cl.length} kelompok nama mirip</span>`:'<span class="tag ok">sudah seragam</span>'}</summary>
+  <p class="mu" style="margin:8px 0">Nama yang sama tapi beda huruf besar/kecil atau mirip (salah ketik) dikelompokkan di sini. Pilih nama yang benar, lalu semua order, stok, akun, dan harga supplier dengan nama lain di kelompok itu diganti. Ke depan, form order juga akan menawarkan nama yang sudah ada kalau kamu mengetik yang mirip.</p>
+  ${cl.map(c=>`<div class="ins">${c.map(([n,k])=>`<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;padding:3px 0"><span><b>${esc(n)}</b> <small class="mu">${k} data</small></span><button class="s" onclick="prodMergeTo('${ue(n)}','${ue(c.map(x=>x[0]).join('\n'))}')">Pakai nama ini</button></div>`).join('')}</div>`).join('')}
+  <h3 class="sph3">Semua nama produk (${all.length})</h3><div class="sc"><table><tr><th>Nama</th><th>Data</th><th></th></tr>${all.map(([n,v])=>`<tr><td>${esc(n)}</td><td>${v.n}</td><td><button class="s" onclick="prodRename('${ue(n)}')">Ganti nama</button></td></tr>`).join('')||'<tr><td colspan="3" class="mu">Belum ada produk.</td></tr>'}</table></div></details>`}
 boot();
 </script>
 </body>
