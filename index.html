@@ -85,6 +85,8 @@ button.s{padding:6px 13px;font-size:12px;box-shadow:0 3px 0 #C73E9A}
 nav button.on{padding:8px 16px}
 button.b:active,button.s:active,nav button.on:active{transform:translateY(3px);box-shadow:0 1px 0 #C73E9A}
 button.b:disabled,button.s:disabled{opacity:.5;cursor:not-allowed;transform:none;box-shadow:0 2px 0 #C73E9A}
+button.t{background:transparent;border:0;color:var(--ac);cursor:pointer;font:inherit;font-size:12px;font-weight:600;padding:4px 0;text-decoration:none}
+button.t.g{color:var(--ok)}
 </style>
 </head>
 <body>
@@ -184,8 +186,8 @@ function orders(){
   ${rows.map(o=>{const w=warr(o),t=testi(o);return`<tr><td>${fmtD(o.tgl)}</td><td>${esc(o.produk)}</td><td>${esc(o.variasi)||'-'}</td><td>${o.qty}</td><td>${rp(tot(o))}</td><td>${esc(o.hp)}</td>
   <td>${isSvc(o)?'-':''}${noG(o)&&!isSvc(o)?'<span class="tag wn">Non garansi</span><br>':''}<span ${isSvc(o)?'style="display:none" ':''}class="tag ${w.exp?'er':w.left<=3?'wn':'ok'}">${noG(o)?'Aktif: ':''}${w.exp?'Habis':w.left+' hari lagi'}</span></td>
   <td>${o.drop?new Date(o.drop).toLocaleString('id-ID',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):!noG(o)?`<button class="s" onclick="setDrop('${o.id}')">Drop sekarang</button>`:'-'}</td>
-  <td>${o.done?`<span class="tag ok">Sudah upload</span>${t.k==='late'?' <small class="mu">telat</small>':''}`:noG(o)?'-':`<span class="tag ${t.k==='over'?'er':'wn'}">Belum upload</span><br><button class="s" onclick="mark('${o.id}')">Tandai sudah upload</button>`}</td>
-  <td>${o.buy?`<b>${rp(o.buy.harga*o.qty)}</b><br><small class="mu">${esc(o.buy.sup)}${o.qty>1?' · '+o.qty+'×'+rp(o.buy.harga):''}</small><br><span class="tag ${tot(o)-o.buy.harga*o.qty<0?'er':'ok'}">laba ${rp(tot(o)-o.buy.harga*o.qty)}</span><br><button class="d" onclick="buyOrdDel('${o.id}')">Hapus</button>`:`<button class="s" onclick="buyOrd('${o.id}')">Catat beli</button>`}</td>
+  <td>${o.done?`<span class="tag ok">Sudah upload</span>${t.k==='late'?' <small class="mu">telat</small>':''}`:noG(o)?'-':`<span class="tag ${t.k==='over'?'er':'wn'}">Belum upload</span><br><button class="t g" onclick="mark('${o.id}')">Tandai sudah</button>`}</td>
+  <td>${o.buy?`<b>${rp(o.buy.harga*o.qty)}</b><br><small class="mu">${esc(o.buy.sup)}${o.buy.slot?' · slot':''}${o.qty>1?' · '+o.qty+'×'+rp(o.buy.harga):''}</small><br><span class="tag ${tot(o)-o.buy.harga*o.qty<0?'er':'ok'}">laba ${rp(tot(o)-o.buy.harga*o.qty)}</span><br><button class="d" onclick="buyOrdDel('${o.id}')">Hapus</button>`:`<button class="t" onclick="buyOrd('${o.id}')">Catat beli</button>`}</td>
   <td><button class="d" onclick="delO('${o.id}')">Hapus</button></td></tr>`}).join('')||'<tr><td colspan="11" class="mu">Belum ada order. Isi form di atas atau upload CSV.</td></tr>'}</table></div></div>`;
 }
 function katForm(f){const L=f.kat.value==='layanan',lt=x=>x.parentNode.querySelector('.lt');
@@ -865,16 +867,33 @@ function delE(id){const x=D.exp.find(y=>y.id===id);if(!x)return;const fin=r=>{if
   else if(confirm('Hapus catatan pengeluaran ini?'))fin(false)}
 /* catat beli langsung dari baris order */
 function boPick(u,h){document.getElementById('bo-s').value=decodeURIComponent(u);document.getElementById('bo-h').value=h}
-function buyOrd(id){spL();const o=D.orders.find(x=>x.id===id);if(!o)return;const g=spGroups().find(x=>x.k===skey3(o.produk,vk(o),ddOf(o))),pick=e=>`<button type="button" class="s" onclick="boPick('${ue(e.sup)}',${e.harga})">${esc(e.sup)} ${rp(e.harga)}</button>`,m=g&&g.main;
-  dupModal('Catat beli untuk order ini',`<p style="margin:0 0 8px"><b>${esc(pname(o))}</b> · ${o.qty} akun · ${esc(o.hp)}</p>${g?`<div class="ins">${g.rd.length?'Pilih supplier ready:<br>'+g.rd.map(pick).join(' '):'<b>Tidak ada supplier yang ready</b> di data harga. Isi manual.'}</div>`:'<p class="mu" style="margin:0 0 6px;font-size:12px">Produk ini belum ada di tab Harga Supplier. Isi manual.</p>'}
-  ${dlist('bo-sl',supNames())}<div style="display:grid;gap:8px;margin-top:8px"><label>Supplier<input id="bo-s" list="bo-sl" value="${m?esc(m.sup):''}"></label><label>Harga beli per akun (Rp)<input id="bo-h" type="number" min="0" value="${m?m.harga:''}"></label><label style="display:flex;align-items:center;gap:8px"><input id="bo-k" type="checkbox" checked style="width:auto"> Perbarui harga di tab Harga Supplier</label><button class="b" onclick="buyOrdSave('${id}')">Simpan</button></div>`,[['Batal',()=>{}]])}
-function buyOrdSave(id){spL();const o=D.orders.find(x=>x.id===id),sup=spCanon((document.getElementById('bo-s').value||'').trim()),h=+document.getElementById('bo-h').value;if(!o||!sup||!(h>=0)||document.getElementById('bo-h').value==='')return;
-  const upd=document.getElementById('bo-k').checked,v=normT(o.vt||''),d=ddOf(o)||0,lot=uid(),eid=uid();
-  D.exp.push({id:eid,tgl:o.tgl,kat:'Beli stok',ket:`Order ${o.hp} · ${pname(o)}`,jml:Math.round(h*o.qty),sup,lot,ord:o.id});
-  stockAdd(o.produk,normT(vk(o)),ddOf(o),o.qty,h,o.tgl,sup,lot);if(upd)spPriceSet(o.produk,normT(vk(o)),ddOf(o),sup,h);
-  o.buy={sup,harga:h,exp:eid};dupClose();save();orders()}
-function buyOrdDel(id){const o=D.orders.find(x=>x.id===id);if(!o||!o.buy||!confirm('Hapus catatan beli untuk order ini? Pengeluaran dan stok yang ikut tercatat juga dihapus.'))return;
-  const x=D.exp.find(y=>y.id===o.buy.exp);if(x){const s=D.stock.find(st=>(st.lots||[]).some(l=>l.id===x.lot)),l=s&&s.lots.find(l=>l.id===x.lot);if(l){s.masuk-=l.qty;s.lots=s.lots.filter(y=>y.id!==x.lot)}D.exp=D.exp.filter(y=>y.id!==x.id)}delete o.buy;save();orders()}
+const boGroups=o=>{spL();return spGroups().filter(g=>g.produk===o.produk)};
+const boDefG=o=>{const gs=boGroups(o),k=skey3(o.produk,vk(o),ddOf(o));return gs.find(g=>g.k===k)||gs.find(g=>/private/i.test(g.vt))||gs[0]||null};
+const boPickHtml=g=>!g?'<p class="mu" style="margin:0;font-size:12px">Produk ini belum ada di tab Harga Supplier. Isi manual.</p>':`<div class="ins">${g.rd.length?'Supplier ready:<br>'+g.rd.map(e=>`<button type="button" class="s" onclick="boPick('${ue(e.sup)}',${e.harga})">${esc(e.sup)} ${rp(e.harga)}</button>`).join(' '):'<b>Tidak ada supplier ready</b> untuk paket ini. Isi manual.'}</div>`;
+function boGroup(){const g=spGroups().find(x=>x.k===document.getElementById('bo-g').value),m=g&&g.main;document.getElementById('bo-pk').innerHTML=boPickHtml(g);document.getElementById('bo-s').value=m?m.sup:'';document.getElementById('bo-h').value=m?m.harga:''}
+function buyOrd(id){spL();const o=D.orders.find(x=>x.id===id);if(!o)return;const gs=boGroups(o),g=boDefG(o),m=g&&g.main,key=skey3(o.produk,vk(o),ddOf(o)),pools=D.exp.filter(x=>x.slots&&x.key===key&&x.slots-x.used>=o.qty);
+  dupModal('Catat beli untuk order ini',`<p style="margin:0 0 8px"><b>${esc(pname(o))}</b> · ${o.qty} akun · ${esc(o.hp)}</p>
+  ${pools.length?`<div class="ins">Pakai slot dari pembelian sebelumnya (tanpa input ulang):<br>${pools.map(x=>`<button type="button" class="s" onclick="buyOrdPool('${id}','${x.id}')">${esc(x.sup)} · sisa ${x.slots-x.used} slot · ${rp(x.jml/x.slots)}/slot</button>`).join(' ')}</div><p class="mu" style="margin:0 0 6px;font-size:12px">Atau catat pembelian baru di bawah.</p>`:''}
+  ${gs.length?`<label>Beli paket<select id="bo-g" onchange="boGroup()">${gs.map(x=>`<option value="${esc(x.k)}" ${g&&x.k===g.k?'selected':''}>${esc(spName(x))}</option>`).join('')}</select></label>`:''}
+  <div id="bo-pk">${boPickHtml(g)}</div>${dlist('bo-sl',supNames())}<div style="display:grid;gap:8px;margin-top:8px"><label>Supplier<input id="bo-s" list="bo-sl" value="${m?esc(m.sup):''}"></label><label>Harga beli per akun (Rp)<input id="bo-h" type="number" min="0" value="${m?m.harga:''}"></label>
+  <label>Satu akun ini dijual untuk berapa slot?<input id="bo-n" type="number" min="1" value="1"></label><small class="mu">Biarkan 1 kalau akun dijual utuh. Kalau kamu beli Private lalu dijual per slot Sharing, isi jumlah slotnya (mis. 3): modal dibagi rata per slot, dan order Sharing berikutnya tinggal pilih "Pakai slot" tanpa input ulang.</small>
+  <label style="display:flex;align-items:center;gap:8px"><input id="bo-k" type="checkbox" checked style="width:auto"> Perbarui harga di tab Harga Supplier</label><button class="b" onclick="buyOrdSave('${id}')">Simpan</button></div>`,[['Batal',()=>{}]])}
+function buyOrdSave(id){spL();const o=D.orders.find(x=>x.id===id),E=i=>document.getElementById(i),sup=spCanon((E('bo-s').value||'').trim()),h=+E('bo-h').value,N=Math.max(1,Math.round(+E('bo-n').value||1));if(!o||!sup||E('bo-h').value===''||!(h>=0))return;
+  if(N>1&&N<o.qty){alert('Jumlah slot tidak boleh lebih kecil dari jumlah akun di order ini ('+o.qty+').');return}
+  const src=E('bo-g')?spGroups().find(x=>x.k===E('bo-g').value):null,lot=uid(),eid=uid(),key=skey3(o.produk,vk(o),ddOf(o)),pool=N>1,cps=pool?h/N:h,diff=src&&src.k!==key?' (beli '+spName(src)+')':'';
+  D.exp.push({id:eid,tgl:o.tgl,kat:'Beli stok',ket:`Order ${o.hp} · ${pname(o)}${pool?' ('+N+' slot dari 1 akun'+(src&&src.k!==key?', beli '+spName(src):'')+')':diff}`,jml:pool?Math.round(h):Math.round(h*o.qty),sup,lot,ord:o.id,...(pool?{slots:N,used:o.qty,key}:{})});
+  stockAdd(o.produk,normT(vk(o)),ddOf(o),pool?N:o.qty,cps,o.tgl,sup,lot);
+  if(E('bo-k').checked){const s=src||{produk:o.produk,vt:normT(vk(o)),dur:ddOf(o)||0};spPriceSet(s.produk,s.vt,s.dur,sup,h)}
+  o.buy={sup,harga:cps,exp:eid,...(pool?{slot:1}:{})};dupClose();save();orders()}
+function buyOrdPool(id,pid){const o=D.orders.find(x=>x.id===id),p=D.exp.find(x=>x.id===pid);if(!o||!p||p.slots-p.used<o.qty)return;p.used+=o.qty;o.buy={sup:p.sup,harga:p.jml/p.slots,exp:pid,slot:1,pool:1};dupClose();save();orders()}
+function buyOrdDel(id){const o=D.orders.find(x=>x.id===id);if(!o||!o.buy)return;const eid=o.buy.exp,p=D.exp.find(y=>y.id===eid);
+  if(o.buy.pool){if(!confirm('Lepas slot dari order ini? Slot kembali tersedia untuk order lain.'))return;if(p)p.used=Math.max(0,p.used-o.qty);delete o.buy;save();orders();return}
+  const others=D.orders.filter(x=>x.id!==id&&x.buy&&x.buy.exp===eid).length;
+  if(!confirm('Hapus catatan beli untuk order ini? Pengeluaran dan stok yang ikut tercatat juga dihapus.'+(others?' '+others+' order lain yang memakai slot dari pembelian ini juga kehilangan catatan modalnya.':'')))return;
+  if(p){const s=D.stock.find(st=>(st.lots||[]).some(l=>l.id===p.lot)),l=s&&s.lots.find(l=>l.id===p.lot);if(l){s.masuk-=l.qty;s.lots=s.lots.filter(y=>y.id!==p.lot)}D.exp=D.exp.filter(y=>y.id!==eid)}
+  D.orders.forEach(x=>{if(x.buy&&x.buy.exp===eid)delete x.buy});save();orders()}
+function poolCard(){const pl=D.exp.filter(x=>x.slots&&x.slots>x.used);if(!pl.length)return'';
+  return`<div class="card"><h2>Akun dengan slot tersisa</h2><div class="sc"><table><tr><th>Tanggal</th><th>Supplier</th><th>Keterangan</th><th>Slot terpakai</th><th>Modal slot tersisa</th></tr>${pl.map(x=>`<tr><td>${fmtD(x.tgl)}</td><td>${esc(x.sup||'-')}</td><td>${esc(x.ket)}</td><td>${x.used}/${x.slots}</td><td>${rp(x.jml/x.slots*(x.slots-x.used))}<br><small class="mu">sisa ${x.slots-x.used} slot</small></td></tr>`).join('')}</table></div><p class="mu" style="margin:8px 0 0;font-size:12px">Modal yang sudah kamu bayar tapi slotnya belum terjual. Saat ada order baru untuk produk yang sama, tekan Catat beli di ordernya lalu pilih Pakai slot.</p></div>`}
 function keluar(){spL();const sn=supNames(),pn=[...prodCount().keys()],vn=[...new Set(['1U','2U',...D.stock.map(x=>normT(x.variasi)),...D.sp.map(e=>e.vt)].filter(Boolean))],dn=[...new Set(['1 hari','7 hari','1 bulan',...D.stock.map(x=>dlabel(x.dur)),...D.sp.map(e=>dlabel(e.dur))].filter(Boolean))],
   ms=[...new Set(D.exp.map(x=>String(x.tgl).slice(0,7)))].sort().reverse(),mf=KF.m,rows=[...D.exp].filter(x=>!mf||String(x.tgl).slice(0,7)===mf).sort((a,b)=>b.tgl.localeCompare(a.tgl)),S=supSum(mf),tot=S.reduce((a,r)=>a+r.beli+r.ref+r.lain,0),
   ml=m=>new Date(m+'-01').toLocaleDateString('id-ID',{month:'long',year:'numeric'}),
@@ -888,6 +907,7 @@ function keluar(){spL();const sn=supNames(),pn=[...prodCount().keys()],vn=[...ne
   <label>Supplier terkait (opsional)<input name="sup" list="kb_s"></label><label>Keterangan<input name="ket"></label><label>Jumlah (Rp)<input type="number" name="jml" min="1" required></label><button class="b">Simpan</button></form><p class="mu" style="margin:8px 0 0;font-size:12px">Untuk iklan, tools, fee, refund/ganti akun, dan lainnya. Isi supplier kalau pengeluarannya terkait supplier tertentu, misalnya beli akun pengganti.</p></div>
   <div class="card"><h2>Pengeluaran per supplier</h2><label style="max-width:260px">Bulan<select onchange="kfSet(this.value)"><option value="">Semua waktu</option>${ms.map(m=>`<option value="${m}" ${m===mf?'selected':''}>${ml(m)}</option>`).join('')}</select></label>
   <div class="sc" style="margin-top:8px"><table><tr><th>Supplier</th><th>Beli stok</th><th>Refund/ganti akun</th><th>Total &amp; porsi</th></tr>${sr||'<tr><td colspan="4" class="mu">Belum ada pengeluaran yang diisi suppliernya.</td></tr>'}${sr?`<tr><td><b>Total</b></td><td colspan="2"></td><td><b>${rp(tot)}</b></td></tr>`:''}</table></div></div>
+  ${poolCard()}
   <div class="card"><h2>Riwayat pengeluaran${mf?' ('+ml(mf)+')':''}</h2><div class="sc"><table><tr><th>Tanggal</th><th>Kategori</th><th>Supplier</th><th>Keterangan</th><th>Jumlah</th><th></th></tr>
   ${rows.map(x=>`<tr><td>${fmtD(x.tgl)}</td><td>${esc(x.kat)}</td><td>${x.sup?esc(x.sup):'<span class="mu">-</span>'}</td><td>${esc(x.ket)}</td><td>${rp(x.jml)}</td><td><button class="d" onclick="delE('${x.id}')">Hapus</button></td></tr>`).join('')||'<tr><td colspan="6" class="mu">Belum ada pengeluaran.</td></tr>'}</table></div></div>`}
 boot();
