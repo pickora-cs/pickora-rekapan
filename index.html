@@ -78,6 +78,13 @@ input,select,textarea{border-radius:12px;border:2px solid var(--bd)}
 .cdet{min-height:20px;font-size:13px;margin:6px 0}
 .sph3{margin:16px 0 6px;font:600 15px Fredoka,Quicksand,system-ui,sans-serif}
 .sph3:first-of-type{margin-top:10px}
+/* tombol pink ala web Pickora */
+button.b,button.s,nav button.on{background:#F457B5;color:#fff;border:0;border-radius:999px;font-weight:600;box-shadow:0 4px 0 #C73E9A;transition:transform .08s,box-shadow .08s}
+button.b{padding:10px 22px}
+button.s{padding:6px 13px;font-size:12px;box-shadow:0 3px 0 #C73E9A}
+nav button.on{padding:8px 16px}
+button.b:active,button.s:active,nav button.on:active{transform:translateY(3px);box-shadow:0 1px 0 #C73E9A}
+button.b:disabled,button.s:disabled{opacity:.5;cursor:not-allowed;transform:none;box-shadow:0 2px 0 #C73E9A}
 </style>
 </head>
 <body>
@@ -231,7 +238,12 @@ function showPV(){PV=parseWA($('#wa').value);
 function savePV(){prodFixList(PV,()=>dupGo(PV,l=>{D.orders.push(...l);PV=[];save();orders()}))}
 function mark(id){const o=D.orders.find(x=>x.id===id);o.done=new Date().toISOString();save();render()}
 function setDrop(id){const o=D.orders.find(x=>x.id===id);o.drop=nowLocal();save();render()}
-function delO(id){if(!D.delArm||D.delArm!==id){D.delArm=id;setTimeout(()=>{D.delArm=null},3000);return}D.orders=D.orders.filter(x=>x.id!==id);D.delArm=null;save();render()}
+let DT;
+const ordLn=o=>`${fmtD(o.tgl)} · ${esc(pname(o))} · ${esc(o.hp)} · ${o.qty} × ${rp(o.harga)}`;
+function delO(id){const o=D.orders.find(x=>x.id===id);if(!o)return;
+  dupModal('Hapus order ini?',`<div class="ins wn">${ordLn(o)}</div><p class="mu" style="margin:8px 0 0">Order akan dihapus dari daftar.</p>`,[['Ya, hapus',()=>{D.orders=D.orders.filter(x=>x.id!==id);D.delArm=null;save();render();delDone(o)},'b'],['Batal',()=>{}]])}
+function delDone(o){dupModal('✓ Order berhasil dihapus',`<div class="ins">${ordLn(o)}</div><p class="mu" style="margin:8px 0 0;font-size:12px">Salah hapus? Tekan Kembalikan order. Popup ini menutup sendiri dalam beberapa detik.</p>`,[['Oke',()=>{},'b'],['Kembalikan order',()=>{D.orders.push(o);save();render()}]]);
+  const el=document.getElementById('dupm');clearTimeout(DT);DT=setTimeout(()=>{if(document.getElementById('dupm')===el)dupClose()},8000)}
 
 const fuStat=o=>{const e=(D.fu||{})[normP(o.hp)];return e&&e.ord===o.id?(e.s||''):''};
 function fuMark(k,st,ord,delay){D.fu=D.fu||{};D.fu[k]={...(D.fu[k]||{}),s:st,at:Date.now(),ord};save();setTimeout(()=>render(),delay?400:0)}
