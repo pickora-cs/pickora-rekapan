@@ -242,9 +242,16 @@ function mark(id){const o=D.orders.find(x=>x.id===id);o.done=new Date().toISOStr
 function setDrop(id){const o=D.orders.find(x=>x.id===id);o.drop=nowLocal();save();render()}
 let DT;
 const ordLn=o=>`${fmtD(o.tgl)} · ${esc(pname(o))} · ${esc(o.hp)} · ${o.qty} × ${rp(o.harga)}`;
-function delO(id){const o=D.orders.find(x=>x.id===id);if(!o)return;
-  dupModal('Hapus order ini?',`<div class="ins wn">${ordLn(o)}</div><p class="mu" style="margin:8px 0 0">Order akan dihapus dari daftar.</p>`,[['Ya, hapus',()=>{D.orders=D.orders.filter(x=>x.id!==id);D.delArm=null;save();render();delDone(o)},'b'],['Batal',()=>{}]])}
-function delDone(o){dupModal('✓ Order berhasil dihapus',`<div class="ins">${ordLn(o)}</div><p class="mu" style="margin:8px 0 0;font-size:12px">Salah hapus? Tekan Kembalikan order. Popup ini menutup sendiri dalam beberapa detik.</p>`,[['Oke',()=>{},'b'],['Kembalikan order',()=>{D.orders.push(o);save();render()}]]);
+function delO(id){const o=D.orders.find(x=>x.id===id);if(!o)return;spL();const b=o.buy,p=b&&D.exp.find(y=>y.id===b.exp),others=p&&!b.pool?D.orders.filter(x=>x.id!==id&&x.buy&&x.buy.exp===b.exp).length:0;
+  const fin=rm=>{const snap={p:null,rm:0,rel:0,s:null,l:null};D.orders=D.orders.filter(x=>x.id!==id);
+    if(p){if(rm&&!b.pool&&!others){snap.ls=lotTake(p);D.exp=D.exp.filter(y=>y.id!==p.id);snap.p=p;snap.rm=1}else if(p.slots){snap.rel=poolRel(p,o);snap.p=p}}
+    D.delArm=null;save();render();delDone(o,snap)};
+  let body=`<div class="ins wn">${ordLn(o)}</div>`,btns;
+  if(!b){body+='<p class="mu" style="margin:8px 0 0">Order akan dihapus dari daftar.</p>';btns=[['Ya, hapus',()=>fin(false),'b'],['Batal',()=>{}]]}
+  else if(b.pool||others){body+=`<p class="mu" style="margin:8px 0 0">${b.pool?'Slot dari akun '+esc(b.sup)+' akan dikembalikan jadi tersedia untuk order lain.':'Pembelian dari '+esc(b.sup)+' juga dipakai '+others+' order lain, jadi pengeluarannya dipertahankan. Sisa kapasitas akunnya bertambah.'}</p>`;btns=[['Ya, hapus order',()=>fin(false),'b'],['Batal',()=>{}]]}
+  else{body+=`<p style="margin:8px 0 0">Order ini punya catatan beli dari <b>${esc(b.sup)}</b> senilai <b>${rp(p?p.jml:b.harga*o.qty)}</b>. Pengeluarannya ikut dihapus?</p>`;btns=[['Hapus order + pengeluaran',()=>fin(true),'b'],['Hapus order saja (akun sudah terlanjur dibeli)',()=>fin(false)],['Batal',()=>{}]]}
+  dupModal('Hapus order ini?',body,btns)}
+function delDone(o,snap){dupModal('✓ Order berhasil dihapus',`<div class="ins">${ordLn(o)}</div><p class="mu" style="margin:8px 0 0;font-size:12px">${snap&&snap.rm?'Pengeluaran dan stok yang terkait ikut dihapus. ':snap&&snap.rel?'Slot akunnya dikembalikan. ':''}Salah hapus? Tekan Kembalikan order. Popup ini menutup sendiri dalam beberapa detik.</p>`,[['Oke',()=>{},'b'],['Kembalikan order',()=>{D.orders.push(o);if(snap&&snap.p){if(snap.rm){D.exp.push(snap.p);if(snap.ls)lotBack(snap.ls)}else if(snap.rel)poolAdd(snap.p,snap.rel)}save();render()}]]);
   const el=document.getElementById('dupm');clearTimeout(DT);DT=setTimeout(()=>{if(document.getElementById('dupm')===el)dupClose()},8000)}
 
 const fuStat=o=>{const e=(D.fu||{})[normP(o.hp)];return e&&e.ord===o.id?(e.s||''):''};
@@ -621,7 +628,7 @@ async function boot(){
   await new Promise(r=>{const un=fx.onAuthStateChanged(fx.auth,u=>{un();usr=u;r()})});
   if(await isAdm(usr)){await cloudLoad();start();listen()}else{loginUI();if(RE)$('#lerr').textContent='Login gagal: '+RE}}
 /* ===== HARGA SUPPLIER ===== */
-const spL=()=>{D.sp=D.sp||[];D.sph=D.sph||[];D.slog=D.slog||[];D.pasar=D.pasar||{};D.saldo=D.saldo||[];D.cfg=Object.assign({fee:0.7,margin:15,buffer:3,gar:3,tetap:0,bulat:500},D.cfg||{});return D.sp};
+const spL=()=>{D.sp=D.sp||[];D.sph=D.sph||[];D.slog=D.slog||[];D.pasar=D.pasar||{};D.saldo=D.saldo||[];D.slotMap=D.slotMap||{};D.cfg=Object.assign({fee:0.7,margin:15,buffer:3,gar:3,tetap:0,bulat:500},D.cfg||{});return D.sp};
 const SPK=(p,v,d)=>skey3(p,normT(v),d),eqS=(a,b)=>String(a||'').toLowerCase().trim()===String(b||'').toLowerCase().trim();
 const spName=g=>sname({nama:g.produk,variasi:g.vt,dur:g.dur});
 const supNames=()=>{spL();const m=new Map();[...D.sp.map(e=>e.sup),...D.slog.map(x=>x.sup),...(D.akun||[]).map(a=>a.sup),...(D.exp||[]).map(x=>x.sup),...(D.saldo||[]).map(x=>x.sup)].forEach(s=>{s=String(s||'').trim();if(s&&!m.has(s.toLowerCase()))m.set(s.toLowerCase(),s)});return[...m.values()].sort((a,b)=>a.localeCompare(b))};
@@ -862,40 +869,68 @@ function addBuy(e){e.preventDefault();spL();const f=new FormData(e.target);
     if(D.exp.some(x=>x.tgl===tgl&&eqS(x.sup,sup)&&x.ket===ket&&x.jml===tot))dupModal('Pembelian ini kembar',`<p style="margin:0">Sudah ada catatan yang sama: <b>${esc(ket)}</b> dari <b>${esc(sup)}</b> pada ${fmtD(tgl)} senilai ${rp(tot)}.</p>`,[['Tetap input',go,'b'],['Batal input',()=>{}]]);else go()})}
 function addExp(e){e.preventDefault();spL();const f=new FormData(e.target);D.exp.push({id:uid(),tgl:f.get('tgl'),kat:f.get('kat'),ket:f.get('ket'),jml:+f.get('jml'),sup:spCanon(f.get('sup'))});save();keluar()}
 function kfSet(v){KF.m=v;keluar()}
-function delE(id){const x=D.exp.find(y=>y.id===id);if(!x)return;const fin=r=>{if(r){const s=D.stock.find(st=>(st.lots||[]).some(l=>l.id===x.lot)),l=s&&s.lots.find(l=>l.id===x.lot);if(l){s.masuk-=l.qty;s.lots=s.lots.filter(y=>y.id!==x.lot)}}D.orders.forEach(o=>{if(o.buy&&o.buy.exp===id)delete o.buy});D.exp=D.exp.filter(y=>y.id!==id);save();keluar()};
+function delE(id){const x=D.exp.find(y=>y.id===id);if(!x)return;const fin=r=>{if(r)lotTake(x);D.orders.forEach(o=>{if(o.buy&&o.buy.exp===id)delete o.buy});D.exp=D.exp.filter(y=>y.id!==id);save();keluar()};
   if(x.lot&&D.stock.some(st=>(st.lots||[]).some(l=>l.id===x.lot)))dupModal('Hapus pembelian',`<p style="margin:0">Pembelian <b>${esc(x.ket)}</b> juga menambah stok. Stok yang ikut masuk dari pembelian ini mau dikurangi juga?</p>`,[['Hapus dan kurangi stok',()=>fin(true),'b'],['Hapus catatan saja',()=>fin(false)],['Batal',()=>{}]]);
   else if(confirm('Hapus catatan pengeluaran ini?'))fin(false)}
 /* catat beli langsung dari baris order */
-function boPick(u,h){document.getElementById('bo-s').value=decodeURIComponent(u);document.getElementById('bo-h').value=h}
+function boPick(u,h){document.getElementById('bo-s').value=decodeURIComponent(u);document.getElementById('bo-h').value=h;boCalc()}
 const boGroups=o=>{spL();return spGroups().filter(g=>g.produk===o.produk)};
 const boDefG=o=>{const gs=boGroups(o),k=skey3(o.produk,vk(o),ddOf(o));return gs.find(g=>g.k===k)||null};
 const boPickHtml=g=>{const sn=supNames(),chips=sn.length?`<div style="margin-top:6px"><small class="mu">Semua supplier (ketuk untuk mengisi nama):</small><br>${sn.map(x=>`<button type="button" class="s" onclick="boSup('${ue(x)}')">${esc(x)}</button>`).join(' ')}</div>`:'';
   return !g?`<div class="ins">Belum ada harga supplier untuk paket ini di tab Harga Supplier. Isi supplier dan harganya manual, atau pilih paket lain di atas kalau kamu beli paket yang berbeda.${chips}</div>`:`<div class="ins">${g.rd.length?'Supplier ready:<br>'+g.rd.map(e=>`<button type="button" class="s" onclick="boPick('${ue(e.sup)}',${e.harga})">${esc(e.sup)} ${rp(e.harga)}</button>`).join(' '):'<b>Tidak ada supplier ready</b> untuk paket ini. Isi manual.'}${chips}</div>`};
 function boSup(u){document.getElementById('bo-s').value=decodeURIComponent(u)}
-function boGroup(){const g=spGroups().find(x=>x.k===document.getElementById('bo-g').value),m=g&&g.main;document.getElementById('bo-pk').innerHTML=boPickHtml(g);document.getElementById('bo-s').value=m?m.sup:'';document.getElementById('bo-h').value=m?m.harga:''}
-function buyOrd(id){spL();const o=D.orders.find(x=>x.id===id);if(!o)return;const gs=boGroups(o),g=boDefG(o),m=g&&g.main,key=skey3(o.produk,vk(o),ddOf(o)),pools=D.exp.filter(x=>x.slots&&x.key===key&&x.slots-x.used>=o.qty);
+const ordU=o=>o.qty*(+ddOf(o)||0);
+const poolAdd=(p,a)=>{if(p.mode==='hari')p.usedU+=a;else p.used+=a};
+const poolRel=(p,o)=>{const a=p.mode==='hari'?(o.buy.u||0):o.qty;if(p.mode==='hari')p.usedU=Math.max(0,p.usedU-a);else p.used=Math.max(0,p.used-a);return a};
+function boCalc(){const h=+document.getElementById('bo-h').value,n=Math.round(+document.getElementById('bo-n').value||1),el=document.getElementById('bo-pc');if(el)el.textContent=h&&n>1?'Modal per customer: '+rp(h/n):''}
+function buyOrd(id){spL();const o=D.orders.find(x=>x.id===id);if(!o)return;const gs=boGroups(o),g=boDefG(o),m=g&&g.main,pools=D.exp.filter(x=>poolFit(x,o)),nd=D.slotMap[skey3(o.produk,vk(o),ddOf(o))]||1,
+  pb=x=>x.mode==='hari'?`${esc(x.sup)} · sisa ${x.cap-x.usedU} slot-hari · ${rp(x.jml*ordU(o)/x.cap)} untuk order ini`:`${esc(x.sup)} · sisa ${x.slots-x.used} customer · ${rp(x.jml/x.slots)}/customer`;
   dupModal('Catat beli untuk order ini',`<p style="margin:0 0 8px"><b>${esc(pname(o))}</b> · ${o.qty} akun · ${esc(o.hp)}</p>
-  ${pools.length?`<div class="ins">Pakai slot dari pembelian sebelumnya (tanpa input ulang):<br>${pools.map(x=>`<button type="button" class="s" onclick="buyOrdPool('${id}','${x.id}')">${esc(x.sup)} · sisa ${x.slots-x.used} slot · ${rp(x.jml/x.slots)}/slot</button>`).join(' ')}</div><p class="mu" style="margin:0 0 6px;font-size:12px">Atau catat pembelian baru di bawah.</p>`:''}
+  ${pools.length?`<div class="ins">Akun yang sudah dibeli dan masih ada slot kosong (tanpa input ulang):<br>${pools.map(x=>`<button type="button" class="s" onclick="buyOrdPool('${id}','${x.id}')">${pb(x)}</button>`).join('<br>')}</div><p class="mu" style="margin:0 0 6px;font-size:12px">Atau catat pembelian akun baru di bawah.</p>`:''}
   <label>Beli paket<select id="bo-g" onchange="boGroup()">${g?'':`<option value="" selected>${esc(pname(o))} (belum ada harga supplier)</option>`}${gs.map(x=>`<option value="${esc(x.k)}" ${g&&x.k===g.k?'selected':''}>${esc(spName(x))}</option>`).join('')}</select></label>
-  <div id="bo-pk">${boPickHtml(g)}</div>${dlist('bo-sl',supNames())}<div style="display:grid;gap:8px;margin-top:8px"><label>Supplier<input id="bo-s" list="bo-sl" value="${m?esc(m.sup):''}"></label><label>Harga beli per akun (Rp)<input id="bo-h" type="number" min="0" value="${m?m.harga:''}"></label>
-  <label>Satu akun ini dijual untuk berapa slot?<input id="bo-n" type="number" min="1" value="1"></label><small class="mu">Biarkan 1 kalau akun dijual utuh. Kalau kamu beli Private lalu dijual per slot Sharing, isi jumlah slotnya (mis. 3): modal dibagi rata per slot, dan order Sharing berikutnya tinggal pilih "Pakai slot" tanpa input ulang.</small>
-  <label style="display:flex;align-items:center;gap:8px"><input id="bo-k" type="checkbox" checked style="width:auto"> Perbarui harga di tab Harga Supplier</label><button class="b" onclick="buyOrdSave('${id}')">Simpan</button></div>`,[['Batal',()=>{}]])}
+  <div id="bo-pk">${boPickHtml(g)}</div>${dlist('bo-sl',supNames())}<div style="display:grid;gap:8px;margin-top:8px"><label>Supplier<input id="bo-s" list="bo-sl" value="${m?esc(m.sup):''}"></label><label>Harga beli per akun (Rp)<input id="bo-h" type="number" min="0" value="${m?m.harga:''}" oninput="boCalc()"></label>
+  <label>Akun ini dibagi untuk berapa customer?<input id="bo-n" type="number" min="1" value="${nd}" oninput="boCalc()"></label><b id="bo-pc"></b>
+  <small class="mu">Isi 1 kalau akun dijual utuh. Kalau dijual sharing, isi jumlah customer yang berbagi akun itu (mis. 3 untuk yang 1 hari, 2 untuk yang 7 hari). Modal dibagi rata, durasi tidak memengaruhi pembagian. Jumlah ini diingat untuk paket yang sama. Kalau customernya ternyata kurang, tutup akunnya di tab Pengeluaran supaya modal dibagi ulang.</small>
+  <label style="display:flex;align-items:center;gap:8px"><input id="bo-k" type="checkbox" checked style="width:auto"> Perbarui harga di tab Harga Supplier</label><button class="b" onclick="buyOrdSave('${id}')">Simpan</button></div>`,[['Batal',()=>{}]]);boCalc()}
+function boGroup(){const g=spGroups().find(x=>x.k===document.getElementById('bo-g').value),m=g&&g.main;document.getElementById('bo-pk').innerHTML=boPickHtml(g);document.getElementById('bo-s').value=m?m.sup:'';document.getElementById('bo-h').value=m?m.harga:'';boCalc()}
 function buyOrdSave(id){spL();const o=D.orders.find(x=>x.id===id),E=i=>document.getElementById(i),sup=spCanon((E('bo-s').value||'').trim()),h=+E('bo-h').value,N=Math.max(1,Math.round(+E('bo-n').value||1));if(!o||!sup||E('bo-h').value===''||!(h>=0))return;
-  if(N>1&&N<o.qty){alert('Jumlah slot tidak boleh lebih kecil dari jumlah akun di order ini ('+o.qty+').');return}
-  const src=E('bo-g')?spGroups().find(x=>x.k===E('bo-g').value):null,lot=uid(),eid=uid(),key=skey3(o.produk,vk(o),ddOf(o)),pool=N>1,cps=pool?h/N:h,diff=src&&src.k!==key?' (beli '+spName(src)+')':'';
-  D.exp.push({id:eid,tgl:o.tgl,kat:'Beli stok',ket:`Order ${o.hp} · ${pname(o)}${pool?' ('+N+' slot dari 1 akun'+(src&&src.k!==key?', beli '+spName(src):'')+')':diff}`,jml:pool?Math.round(h):Math.round(h*o.qty),sup,lot,ord:o.id,...(pool?{slots:N,used:o.qty,key}:{})});
+  if(N>1&&N<o.qty){alert('Jumlah customer tidak boleh lebih kecil dari jumlah akun di order ini ('+o.qty+').');return}
+  if(N>1&&/private/i.test(vk(o))&&!confirm('Order ini paket Private, biasanya dijual utuh ke satu customer. Yakin modal akun dibagi '+N+' customer?'))return;
+  const src=E('bo-g')?spGroups().find(x=>x.k===E('bo-g').value):null,key=skey3(o.produk,vk(o),ddOf(o)),pool=N>1,lot=uid(),eid=uid(),diff=src&&src.k!==key?', beli '+spName(src):'',
+    ket=`Order ${o.hp} · ${pname(o)}${pool?' (1 akun dibagi '+N+' customer'+diff+')':diff?' ('+diff.slice(2)+')':''}`,cps=pool?h/N:h;
+  D.slotMap[key]=N;D.exp.push({id:eid,tgl:o.tgl,kat:'Beli stok',ket,jml:pool?Math.round(h):Math.round(h*o.qty),sup,lot,ord:o.id,...(pool?{slots:N,mode:'slot',used:o.qty,key,kv:skey3(o.produk,vk(o),0),sd:src&&+src.dur||0}:{})});
   stockAdd(o.produk,normT(vk(o)),ddOf(o),pool?N:o.qty,cps,o.tgl,sup,lot);
   if(E('bo-k').checked){const s=src||{produk:o.produk,vt:normT(vk(o)),dur:ddOf(o)||0};spPriceSet(s.produk,s.vt,s.dur,sup,h)}
   o.buy={sup,harga:cps,exp:eid,...(pool?{slot:1}:{})};dupClose();save();orders()}
-function buyOrdPool(id,pid){const o=D.orders.find(x=>x.id===id),p=D.exp.find(x=>x.id===pid);if(!o||!p||p.slots-p.used<o.qty)return;p.used+=o.qty;o.buy={sup:p.sup,harga:p.jml/p.slots,exp:pid,slot:1,pool:1};dupClose();save();orders()}
+function buyOrdPool(id,pid){const o=D.orders.find(x=>x.id===id),p=D.exp.find(x=>x.id===pid);if(!o||!p||!poolFit(p,o))return;const hari=p.mode==='hari',u=ordU(o),cost=hari?p.jml*u/p.cap:p.jml/p.slots*o.qty;poolAdd(p,hari?u:o.qty);o.buy={sup:p.sup,harga:cost/o.qty,exp:pid,slot:1,pool:1,...(hari?{u}:{})};dupClose();save();orders()}
 function buyOrdDel(id){const o=D.orders.find(x=>x.id===id);if(!o||!o.buy)return;const eid=o.buy.exp,p=D.exp.find(y=>y.id===eid);
-  if(o.buy.pool){if(!confirm('Lepas slot dari order ini? Slot kembali tersedia untuk order lain.'))return;if(p)p.used=Math.max(0,p.used-o.qty);delete o.buy;save();orders();return}
+  if(o.buy.pool){if(!confirm('Lepas slot dari order ini? Slot kembali tersedia untuk order lain.'))return;if(p)poolRel(p,o);delete o.buy;save();orders();return}
   const others=D.orders.filter(x=>x.id!==id&&x.buy&&x.buy.exp===eid).length;
   if(!confirm('Hapus catatan beli untuk order ini? Pengeluaran dan stok yang ikut tercatat juga dihapus.'+(others?' '+others+' order lain yang memakai slot dari pembelian ini juga kehilangan catatan modalnya.':'')))return;
-  if(p){const s=D.stock.find(st=>(st.lots||[]).some(l=>l.id===p.lot)),l=s&&s.lots.find(l=>l.id===p.lot);if(l){s.masuk-=l.qty;s.lots=s.lots.filter(y=>y.id!==p.lot)}D.exp=D.exp.filter(y=>y.id!==eid)}
+  if(p){lotTake(p);D.exp=D.exp.filter(y=>y.id!==eid)}
   D.orders.forEach(x=>{if(x.buy&&x.buy.exp===eid)delete x.buy});save();orders()}
-function poolCard(){const pl=D.exp.filter(x=>x.slots&&x.slots>x.used);if(!pl.length)return'';
-  return`<div class="card"><h2>Akun dengan slot tersisa</h2><div class="sc"><table><tr><th>Tanggal</th><th>Supplier</th><th>Keterangan</th><th>Slot terpakai</th><th>Modal slot tersisa</th></tr>${pl.map(x=>`<tr><td>${fmtD(x.tgl)}</td><td>${esc(x.sup||'-')}</td><td>${esc(x.ket)}</td><td>${x.used}/${x.slots}</td><td>${rp(x.jml/x.slots*(x.slots-x.used))}<br><small class="mu">sisa ${x.slots-x.used} slot</small></td></tr>`).join('')}</table></div><p class="mu" style="margin:8px 0 0;font-size:12px">Modal yang sudah kamu bayar tapi slotnya belum terjual. Saat ada order baru untuk produk yang sama, tekan Catat beli di ordernya lalu pilih Pakai slot.</p></div>`}
+function poolClose(pid){const p=D.exp.find(x=>x.id===pid);if(!p)return;const hari=p.mode==='hari',n=hari?p.usedU:p.used;if(!(n>0))return;
+  const ls=D.orders.filter(x=>x.buy&&x.buy.exp===pid),per=hari?'':rp(p.jml/n);
+  if(!confirm(hari?'Tutup akun ini? Modal '+rp(p.jml)+' dibagi ulang hanya ke slot-hari yang sudah terjual.':'Tutup akun ini dengan '+n+' customer? Modal '+rp(p.jml)+' dibagi rata jadi '+per+' per customer, dan '+(p.slots-n)+' slot kosong dilepas.'))return;
+  if(hari){p.cap=p.usedU;ls.forEach(x=>{x.buy.harga=p.jml*x.buy.u/p.cap/x.qty})}
+  else{const old=p.slots;p.slots=n;ls.forEach(x=>{x.buy.harga=p.jml/p.slots});const s=D.stock.find(st=>(st.lots||[]).some(l=>l.id===p.lot)),l=s&&s.lots.find(l=>l.id===p.lot);if(l){s.masuk-=old-n;l.qty=n;l.modal=p.jml/n}}
+  save();keluar()}
+const poolKv=x=>{if(x.kv)return x.kv;const o=D.orders.find(y=>y.id===x.ord);return o?skey3(o.produk,vk(o),0):''};
+const poolSd=x=>{if(x.sd!=null)return x.sd;const m=String(x.ket||'').match(/, beli (.+)\)$/);if(!m)return 0;const g=spGroups().find(g=>spName(g)===m[1]);return g&&+g.dur||0};
+const poolFit=(x,o)=>{if(!x.slots)return false;const kvo=skey3(o.produk,vk(o),0);if(x.mode==='hari')return x.kv===kvo&&ordU(o)>0&&x.cap-x.usedU>=ordU(o);const kv=poolKv(x),sd=poolSd(x);return(kv?kv===kvo:x.key===skey3(o.produk,vk(o),ddOf(o)))&&x.slots-x.used>=o.qty&&(!sd||!(+ddOf(o)>sd))};
+function lotTake(p){const out=[];[p.lot,...(p.xl||[])].filter(Boolean).forEach(id=>{const s=D.stock.find(st=>(st.lots||[]).some(l=>l.id===id)),l=s&&s.lots.find(l=>l.id===id);if(l){s.masuk-=l.qty;s.lots=s.lots.filter(y=>y.id!==id);out.push({s,l})}});return out}
+function lotBack(a){a.forEach(({s,l})=>{if(!D.stock.includes(s))D.stock.push(s);s.lots.push(l);s.masuk+=l.qty})}
+function poolMerge(aid,bid){const a=D.exp.find(x=>x.id===aid),b=D.exp.find(x=>x.id===bid);if(!a||!b||a.mode==='hari'||b.mode==='hari')return;
+  if(a.used+b.used>a.slots){alert('Customer dari kedua pembelian ('+(a.used+b.used)+') melebihi jumlah slot akun ('+a.slots+').');return}
+  if(!confirm('Gabungkan jadi satu akun? Pengeluaran '+fmtD(b.tgl)+' ('+rp(b.jml)+') dihapus karena akunnya sama. Customer dari kedua pembelian berbagi modal '+rp(a.jml)+' untuk '+a.slots+' slot.'))return;
+  const per=a.jml/a.slots,trim=(p,n)=>{const id=p.lot,s=id&&D.stock.find(st=>(st.lots||[]).some(l=>l.id===id)),l=s&&s.lots.find(l=>l.id===id);if(l){s.masuk-=l.qty-n;l.qty=n;l.modal=per}};
+  trim(a,a.used);trim(b,b.used);
+  D.orders.forEach(o=>{if(o.buy&&o.buy.exp===b.id){o.buy.exp=a.id;o.buy.pool=1}});D.orders.forEach(o=>{if(o.buy&&o.buy.exp===a.id)o.buy.harga=per});
+  a.used+=b.used;a.xl=(a.xl||[]).concat(b.lot?[b.lot]:[]);D.exp=D.exp.filter(x=>x.id!==b.id);save();keluar()}
+function poolCard(){const pl=D.exp.filter(x=>x.slots&&x.mode!=='hari');if(!pl.length)return'';const op=x=>x.used<x.slots,srt=[...pl].sort((a,b)=>(op(b)-op(a))||String(b.tgl).localeCompare(String(a.tgl))),nOpen=pl.filter(op).length;
+  const rows=srt.map(x=>{const ls=D.orders.filter(o=>o.buy&&o.buy.exp===x.id),warn=ls.some(o=>/private/i.test(vk(o))),cands=op(x)?pl.filter(y=>y.id!==x.id&&op(y)&&y.sup===x.sup&&y.slots===x.slots&&x.used+y.used<=x.slots&&poolKv(y)===poolKv(x)):[];
+    return`<tr><td>${fmtD(x.tgl)}</td><td>${esc(x.sup||'-')}</td><td>${esc(x.ket)}<br><small class="mu">modal akun ${rp(x.jml)}</small></td><td>${ls.map(o=>`${esc(o.hp||'(tanpa HP)')}<br><small class="mu">${esc(vk(o))}${ddOf(o)?' '+dlabel(ddOf(o)):''}</small>`).join('<br>')||'-'}</td><td>${x.used}/${x.slots}<br>${op(x)?`<span class="tag wn">sisa ${x.slots-x.used}</span>`:'<span class="tag ok">penuh</span>'}${warn?'<br><span class="tag er">Private dibagi slot?</span>':''}</td><td>${op(x)?rp(x.jml/x.slots*(x.slots-x.used)):'-'}</td><td>${op(x)&&x.used>0?`<button class="t" onclick="poolClose('${x.id}')">Tutup &amp; bagi ulang</button><br>`:''}${cands.map(y=>`<button class="t" onclick="poolMerge('${x.id}','${y.id}')">Gabungkan dengan beli ${fmtD(y.tgl)}</button>`).join('<br>')}</td></tr>`}).join('');
+  return`<details class="card" ${nOpen?'open':''}><summary style="cursor:pointer;font-weight:600">Akun yang dibagi slot ${nOpen?`<span class="tag wn">${nOpen} akun masih ada slot kosong</span>`:'<span class="tag ok">semua penuh</span>'}</summary><div class="sc" style="margin-top:8px"><table><tr><th>Tanggal beli</th><th>Supplier</th><th>Akun</th><th>Customer</th><th>Terisi</th><th>Modal slot kosong</th><th></th></tr>${rows}</table></div><p class="mu" style="margin:8px 0 0;font-size:12px">Setiap baris adalah satu akun yang kamu beli. Kolom Customer menunjukkan order yang memakai modal akun itu. Kalau dua akun sama-sama masih sisa slot padahal sebenarnya satu akun yang sama, tekan <b>Gabungkan</b>. Pengeluaran duplikatnya dihapus. Kalau customernya sudah tidak akan bertambah, tekan <b>Tutup &amp; bagi ulang</b>.</p></details>`}
 function keluar(){spL();const sn=supNames(),pn=[...prodCount().keys()],vn=[...new Set(['1U','2U',...D.stock.map(x=>normT(x.variasi)),...D.sp.map(e=>e.vt)].filter(Boolean))],dn=[...new Set(['1 hari','7 hari','1 bulan',...D.stock.map(x=>dlabel(x.dur)),...D.sp.map(e=>dlabel(e.dur))].filter(Boolean))],
   ms=[...new Set(D.exp.map(x=>String(x.tgl).slice(0,7)))].sort().reverse(),mf=KF.m,rows=[...D.exp].filter(x=>!mf||String(x.tgl).slice(0,7)===mf).sort((a,b)=>b.tgl.localeCompare(a.tgl)),S=supSum(mf),tot=S.reduce((a,r)=>a+r.beli+r.ref+r.lain,0),
   ml=m=>new Date(m+'-01').toLocaleDateString('id-ID',{month:'long',year:'numeric'}),
@@ -911,7 +946,7 @@ function keluar(){spL();const sn=supNames(),pn=[...prodCount().keys()],vn=[...ne
   <div class="sc" style="margin-top:8px"><table><tr><th>Supplier</th><th>Beli stok</th><th>Refund/ganti akun</th><th>Total &amp; porsi</th></tr>${sr||'<tr><td colspan="4" class="mu">Belum ada pengeluaran yang diisi suppliernya.</td></tr>'}${sr?`<tr><td><b>Total</b></td><td colspan="2"></td><td><b>${rp(tot)}</b></td></tr>`:''}</table></div></div>
   ${poolCard()}
   <div class="card"><h2>Riwayat pengeluaran${mf?' ('+ml(mf)+')':''}</h2><div class="sc"><table><tr><th>Tanggal</th><th>Kategori</th><th>Supplier</th><th>Keterangan</th><th>Jumlah</th><th></th></tr>
-  ${rows.map(x=>`<tr><td>${fmtD(x.tgl)}</td><td>${esc(x.kat)}</td><td>${x.sup?esc(x.sup):'<span class="mu">-</span>'}</td><td>${esc(x.ket)}</td><td>${rp(x.jml)}</td><td><button class="d" onclick="delE('${x.id}')">Hapus</button></td></tr>`).join('')||'<tr><td colspan="6" class="mu">Belum ada pengeluaran.</td></tr>'}</table></div></div>`}
+  ${rows.map(x=>`<tr><td>${fmtD(x.tgl)}</td><td>${esc(x.kat)}</td><td>${x.sup?esc(x.sup):'<span class="mu">-</span>'}</td><td>${esc(x.ket)}${x.ord&&!D.orders.some(o=>o.id===x.ord)?'<br><span class="tag wn">order sudah dihapus</span>':''}</td><td>${rp(x.jml)}</td><td><button class="d" onclick="delE('${x.id}')">Hapus</button></td></tr>`).join('')||'<tr><td colspan="6" class="mu">Belum ada pengeluaran.</td></tr>'}</table></div></div>`}
 boot();
 </script>
 </body>
